@@ -168,6 +168,7 @@ struct SessionDetailView: View {
                     // Right under the hero: the one primary on this screen.
                     reelCTA(session, ranked: ranked, busy: busy)
                     summaryLine(session)
+                    RecapCard(session: session, lang: lang)
                     clipHeader(clips)
                     clipGrid(clips)
                 } else if gap != nil {
@@ -1976,4 +1977,46 @@ private struct OnScreenTracker: ViewModifier {
 private struct MergedClip: Identifiable {
     let url: URL
     var id: String { url.path }
+}
+
+/// The on-device AI recap under the summary line. Written fresh each time the
+/// screen opens and again when the rallies change; absent, not empty, on a
+/// device or language the model does not cover.
+private struct RecapCard: View {
+    let session: Session
+    let lang: String
+    @State private var text: String?
+
+    var body: some View {
+        Group {
+            if let text {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(L.s("recap_title", lang), systemImage: "sparkles")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                    Text(text)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityElement(children: .combine)
+                .transition(.opacity)
+            }
+        }
+        .task(id: key) {
+            let t = await MatchRecap.write(session, lang: lang)
+            // A cancelled run belongs to old rallies or another language.
+            guard !Task.isCancelled else { return }
+            withAnimation { text = t }
+        }
+    }
+
+    /// Re-written when the rallies or the language change, not on every redraw.
+    private var key: String {
+        lang + (session.segments ?? []).map { "\($0.start)-\($0.end)" }.joined(separator: ",")
+    }
 }
