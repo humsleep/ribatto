@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// Language, privacy, licences and — where the law asks for it — the ad
 /// consent switch. These used to hang off a globe in the library header,
@@ -6,6 +7,8 @@ import SwiftUI
 /// They change once, so they live one tap further away.
 struct AppSettingsView: View {
     @EnvironmentObject var ads: AdsManager
+    @EnvironmentObject var store: SessionStore
+    @AppStorage(PlayReminder.enabledKey) private var reminder = false
     @AppStorage("rc_lang") private var lang = "en"
     @Environment(\.dismiss) private var dismiss
     @State private var showPrivacy = false
@@ -31,6 +34,20 @@ struct AppSettingsView: View {
                         }
                         .accessibilityAddTraits(lang == l.code ? .isSelected : [])
                     }
+                }
+                Section {
+                    Toggle(L.s("reminder_toggle", lang), isOn: $reminder)
+                        .onChange(of: reminder) { _, on in
+                            guard on else { PlayReminder.reschedule(store.sessions, lang: lang); return }
+                            // Asked here, where the reason is on screen; a no turns the switch back off.
+                            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { ok, _ in
+                                Task { @MainActor in
+                                    if ok { PlayReminder.reschedule(store.sessions, lang: lang) } else { reminder = false }
+                                }
+                            }
+                        }
+                } footer: {
+                    Text(L.s("reminder_footer", lang))
                 }
                 Section {
                     // "The video never leaves the phone" is the app's main

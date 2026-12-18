@@ -696,6 +696,13 @@ struct HighlightPlayerSheet: View {
     var orientation: String? = nil
     /// Where each rally starts in the file; enables rally-to-rally skipping.
     var marks: [Double] = []
+    /// The match's AI recap, put ahead of the app link when shared.
+    var recap: String? = nil
+    /// Set when the share button was used; closing then asks for a rating —
+    /// the condensed match reaching the partners is the app's whole job.
+    @State private var shared = false
+    @AppStorage("rc_review_asked_ver") private var reviewAskedVersion = ""
+    @Environment(\.requestReview) private var requestReview
     /// Built up front rather than in `onAppear`. The video is this screen's
     /// only content, so a nil player left the navigation stack with nothing to
     /// lay out: the sheet came up empty, title bar and all, and stayed empty
@@ -709,11 +716,12 @@ struct HighlightPlayerSheet: View {
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
-    init(url: URL, name: String, orientation: String? = nil, marks: [Double] = []) {
+    init(url: URL, name: String, orientation: String? = nil, marks: [Double] = [], recap: String? = nil) {
         self.url = url
         self.name = name
         self.orientation = orientation
         self.marks = marks
+        self.recap = recap
         _player = State(initialValue: AVPlayer(url: url))
     }
 
@@ -728,7 +736,14 @@ struct HighlightPlayerSheet: View {
                 // Turned sideways the sheet goes full screen and can't be swiped away.
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { dismiss() } label: { Image(systemName: "xmark") }
+                        Button {
+                            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+                            if shared && reviewAskedVersion != version {
+                                reviewAskedVersion = version
+                                requestReview()
+                            }
+                            dismiss()
+                        } label: { Image(systemName: "xmark") }
                             .accessibilityLabel(L.s("done", lang))
                     }
                 }
@@ -736,12 +751,13 @@ struct HighlightPlayerSheet: View {
                 // for, so it is a button under the picture, not an icon.
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 6) {
-                        ShareLink(item: url, message: Text(L.shareMessage(lang))) {
+                        ShareLink(item: url, message: Text((recap.map { $0 + "\n\n" } ?? "") + L.shareMessage(lang))) {
                             Label(L.s("share_partners", lang), systemImage: "paperplane.fill")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 50)
                         }
                         .rcPrimary()
+                        .simultaneousGesture(TapGesture().onEnded { shared = true })
                         if let size {
                             Text(String(format: L.s("share_size_fmt", lang), size))
                                 .font(.caption).foregroundStyle(.secondary)

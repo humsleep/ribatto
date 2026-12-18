@@ -923,6 +923,10 @@ struct ReelInfo: Codable, Identifiable, Equatable {
     var replay: Bool? = nil
     /// Dissolves between rallies, kept for the same reason.
     var crossfade: Bool? = nil
+    /// An opening title given in place of the first rally's own (the monthly
+    /// reel's "NOVEMBER · 4 MATCHES"), so a rebuild keeps it.
+    var hookLine1: String? = nil
+    var hookLine2: String? = nil
     /// Each session's colour, background and sound as built, by session id,
     /// so a caption-only rebuild does not pick up a later change. nil on reels
     /// from before: rebuilt with the sessions' current settings.

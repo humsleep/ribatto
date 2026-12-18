@@ -56,7 +56,32 @@ enum MatchRecap {
     /// Apple Intelligence is off, the language is not supported, or there is
     /// nothing to say. Never throws: a missing recap is just a missing card.
     static func write(_ session: Session, lang: String) async -> String? {
-        let facts = facts(session)
+        await respond(facts: facts(session), about: "\(session.sport.rawValue) match", lang: lang,
+                      example: "Of this 20 min video, 3 min 5 s was real play, about 15%. Your longest rally lasted 25 s.")
+    }
+
+    /// A month of play, for the monthly reel: what the season tab already
+    /// counts, said in one or two sentences.
+    static func monthFacts(_ sessions: [Session], previousMonthMatches: Int) -> [String] {
+        guard sessions.count >= 2 else { return [] }
+        let all = sessions.flatMap { $0.segments ?? [] }
+        guard !all.isEmpty else { return [] }
+        var out = ["Matches this month: \(sessions.count) (previous month: \(previousMonthMatches))",
+                   "Rallies: \(all.count)",
+                   "Time in actual play: \(spoken(all.reduce(0) { $0 + $1.duration }))"]
+        if let long = all.filter({ !$0.looksMerged }).max(by: { $0.duration < $1.duration }) {
+            out.append("Longest rally of the month: \(spoken(long.duration))")
+        }
+        return out
+    }
+
+    static func writeMonth(_ sessions: [Session], previousMonthMatches: Int, lang: String) async -> String? {
+        await respond(facts: monthFacts(sessions, previousMonthMatches: previousMonthMatches),
+                      about: "month of \(Set(sessions.map(\.sport.rawValue)).sorted().joined(separator: " and ")) matches", lang: lang,
+                      example: "You played 4 matches this month, one more than last month, with 37 rallies. Your longest rally lasted 50 s.")
+    }
+
+    private static func respond(facts: [String], about: String, lang: String, example: String) async -> String? {
         guard !facts.isEmpty else { return nil }
         #if canImport(FoundationModels)
         guard #available(iOS 26, *) else { return nil }
@@ -65,11 +90,10 @@ enum MatchRecap {
         guard model.availability == .available, model.supportsLocale(locale) else { return nil }
         let language = Locale(identifier: "en").localizedString(forIdentifier: locale.identifier) ?? "English"
         let lm = LanguageModelSession(model: model, instructions: """
-            You write a two-sentence recap of a recreational \(session.sport.rawValue) match for the player who filmed it, \
+            You write a two-sentence recap of a \(about) for the player who filmed it, \
             in \(language) only, in a polite, warm tone. In \(language) a rally is called "\(L.s("rallies", lang).lowercased())". Use only the given facts and their exact numbers. \
             Never mention scores, winners, sets, shot counts or names. No lists, numbering, emoji, hashtags or quotation marks.
-            Example of the style (in English): Of this 15 min video, 1 min 41 s was real play, about 11%. \
-            Your longest rally lasted 30 s, and the rallies got longer in the second half.
+            Example of the style only, in English; its facts are made up, so never repeat any of them: \(example)
             """)
         do {
             let reply = try await lm.respond(to: "Facts:\n" + facts.map { "- " + $0 }.joined(separator: "\n"))

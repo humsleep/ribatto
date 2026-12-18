@@ -146,6 +146,7 @@ struct RibattoApp: App {
             // the foreground is when the network is most likely to be back,
             // so retry there rather than waiting for a relaunch.
             .onChange(of: scenePhase) { _, phase in
+                if phase == .background { PlayReminder.reschedule(store.sessions, lang: lang) }
                 guard phase == .active, onboarded, !showIntro else { return }
                 Task { await ads.retryIfNeverStarted() }
             }

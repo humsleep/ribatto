@@ -18,6 +18,11 @@ struct ReelRequest: Identifiable {
     /// user can add one the automatic pick skipped. Appended after `pairs`,
     /// in the order given.
     var extras: [(session: Session, clip: ClipInfo)] = []
+    /// The opening title in place of the first rally's own, e.g. a month's
+    /// reel saying "NOVEMBER · 4 MATCHES · 37 RALLIES".
+    var hook: (line1: String, line2: String?)? = nil
+    /// The match's AI recap the caller already has, for the Instagram caption.
+    var recap: String? = nil
 }
 
 extension ClipInfo {
@@ -250,6 +255,7 @@ struct ReelSheet: View {
                 }
             }
             .sheet(isPresented: $showPass) { ProPassView() }
+
             .fullScreenCover(item: $clipEditor, onDismiss: clipEditorClosed) { target in
                 TrimSheet(clip: target.clip, minClip: store.minClipSeconds, session: target.session)
             }
@@ -765,7 +771,8 @@ struct ReelSheet: View {
                                               caption: captionOn ? nil : CaptionSettings(),
                                               hook: hookOn, replay: replayOn,
                                               crossfade: crossfadeOn,
-                                              edits: [:])
+                                              edits: [:],
+                                              hookOverride: request.hook)
         else {
             failure = pairs.first(where: { store.sourceMissing($0.session) })
                 .map { L.s(store.sourceProblemKey($0.session), lang) }
@@ -933,12 +940,41 @@ struct ReelSheet: View {
                 savedToPhotos = result == .saved
                 guard savedToPhotos else { report(result); return }
             }
+            // Caption ready to paste: local to this phone, gone in an hour so
+            // a stale one never turns up in some later paste.
+            UIPasteboard.general.setItems([["public.utf8-plain-text": await igCaption()]],
+                                          options: [.localOnly: true,
+                                                    .expirationDate: Date().addingTimeInterval(3600)])
             // Instagram opens on its own home screen, not on this video:
             // where to find it is said before the switch.
             toast = L.s("ig_hint", lang)
-            try? await Task.sleep(for: .milliseconds(1500))
+            try? await Task.sleep(for: .milliseconds(2500))
             open("instagram://app", "Instagram")
         }
+    }
+
+    /// "Riverside · 18 Dec" / AI recap / "#테니스 #tennis #ribatto". Place,
+    /// date and recap only for a reel from one match — one match's under a
+    /// reel of several would be wrong. The recap is the one the match screen
+    /// showed; written here, after the render, only when it had none.
+    private func igCaption() async -> String {
+        guard let session = request.pairs.first?.session else { return "#ribatto" }
+        let oneMatch = Set(request.pairs.map(\.session.id)).count == 1
+        var head: String?
+        var recap: String?
+        if oneMatch {
+            head = [session.placeName, L.dateOnly(session.playedAt, lang)]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            recap = request.recap
+            if recap == nil { recap = await MatchRecap.write(session, lang: lang) }
+        }
+        var tags: [String] = []
+        for t in [L.s(session.sport.rawValue, lang), session.sport.rawValue, "ribatto"] {
+            let tag = "#" + t.replacingOccurrences(of: " ", with: "")
+            if !tags.contains(where: { $0.lowercased() == tag.lowercased() }) { tags.append(tag) }
+        }
+        return [head, recap, tags.joined(separator: " ")]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     private func report(_ result: SessionStore.PhotoSave) {

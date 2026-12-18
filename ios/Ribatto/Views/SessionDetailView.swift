@@ -9,6 +9,8 @@ struct SessionDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
+    /// The AI recap on screen, also sent with "Send to partners".
+    @State private var recap: String?
     let sessionID: UUID
     /// A rally to open on arrival — the Season tab's longest-rally record.
     var openNumber: Int? = nil
@@ -168,7 +170,7 @@ struct SessionDetailView: View {
                     // Right under the hero: the one primary on this screen.
                     reelCTA(session, ranked: ranked, busy: busy)
                     summaryLine(session)
-                    RecapCard(session: session, lang: lang)
+                    RecapCard(session: session, lang: lang, text: $recap)
                     clipHeader(clips)
                     clipGrid(clips)
                 } else if gap != nil {
@@ -413,7 +415,7 @@ struct SessionDetailView: View {
             ClipPlayerSheet(clip: clip)
         case .merged(let url, let orientation, let titleKey, let marks):
             HighlightPlayerSheet(url: url, name: L.s(titleKey, lang),
-                                 orientation: orientation, marks: marks)
+                                 orientation: orientation, marks: marks, recap: recap)
         case .pro(let feature):
             ProPassView(feature: feature)
         case .caption:
@@ -1339,7 +1341,7 @@ struct SessionDetailView: View {
                 .filter { selection.contains($0.id) && $0.isReady }
                 .map { (session, $0) }
             guard !picked.isEmpty else { return }
-            destination = .reel(ReelRequest(pairs: picked))
+            destination = .reel(ReelRequest(pairs: picked, recap: recap))
         } label: {
             Label(L.s("reel_make", lang),
                   systemImage: "rectangle.portrait.on.rectangle.portrait.angled")
@@ -1575,7 +1577,7 @@ struct SessionDetailView: View {
                 .sorted { $0.index < $1.index }
             destination = .reel(ReelRequest(pairs: picked.map { (session, $0) },
                                             pace: .hook, keepOrder: true,
-                                            extras: rest.map { (session, $0) }))
+                                            extras: rest.map { (session, $0) }, recap: recap))
         } label: {
             // Full width, and wrapping rather than clipping to "Make a R…" on a
             // 4.7" screen at accessibility sizes.
@@ -1985,7 +1987,7 @@ private struct MergedClip: Identifiable {
 private struct RecapCard: View {
     let session: Session
     let lang: String
-    @State private var text: String?
+    @Binding var text: String?
 
     var body: some View {
         Group {

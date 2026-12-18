@@ -117,6 +117,8 @@ struct StatsView: View {
                     }
                 }
 
+                MonthReelCard()
+
                 card {
                     sectionHeader(L.s("activity", lang))
                     activityChart(s)

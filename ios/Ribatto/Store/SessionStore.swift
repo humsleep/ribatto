@@ -1935,6 +1935,7 @@ final class SessionStore: ObservableObject {
                    replay: Bool = false,
                    crossfade: Bool = false,
                    edits: [UUID: ClipEdit] = [:],
+                   hookOverride: (line1: String, line2: String?)? = nil,
                    createdAt: Date? = nil) async -> (url: URL, plan: ReelPlan)? {
         // The order is the caller's. ReelSheet seeds it by timeline and lets
         // the user drag rows around; sorting here again silently undid that
@@ -1990,7 +1991,7 @@ final class SessionStore: ObservableObject {
                                   targetPlayer: useSmartCrop
                                       ? pair.session.target(forClip: pair.clip.index) : nil,
                                   sessionID: sid,
-                                  hookTitle: hook ? hookTitle(for: pair) : nil,
+                                  hookTitle: hook ? (hookOverride ?? hookTitle(for: pair)) : nil,
                                   edit: pair.clip.segment.edit ?? edits[sid] ?? pair.session.effectiveEdit,
                                   folder: dir(pair.session)))
         }
@@ -2019,7 +2020,8 @@ final class SessionStore: ObservableObject {
                                        preset: preset?.rawValue, rallies: 0, duration: 0,
                                        place: ordered.first?.session.placeName,
                                        sources: sources, caption: caption,
-                                       hook: hook, replay: replay, crossfade: crossfade)
+                                       hook: hook, replay: replay, crossfade: crossfade,
+                                       hookLine1: hookOverride?.line1, hookLine2: hookOverride?.line2)
             try? JSONEncoder().encode(placeholder)
                 .write(to: reelsDir.appendingPathComponent(id + ".json"), options: .atomic)
             let plan = try await ReelBuilder.build(
@@ -2053,6 +2055,7 @@ final class SessionStore: ObservableObject {
                                 // the toggle and a rebuild match the video.
                                 hook: hook, replay: replay && plan.replayed,
                                 crossfade: crossfade,
+                                hookLine1: hookOverride?.line1, hookLine2: hookOverride?.line2,
                                 edits: Dictionary(items.compactMap { i in
                                     i.sessionID.map { ($0.uuidString, i.edit) } },
                                                   uniquingKeysWith: { a, _ in a }))
@@ -2206,6 +2209,7 @@ final class SessionStore: ObservableObject {
                               edits: Dictionary((reel.edits ?? [:]).compactMap { k, v in
                                   UUID(uuidString: k).map { ($0, v) } },
                                                 uniquingKeysWith: { a, _ in a }),
+                              hookOverride: reel.hookLine1.map { ($0, reel.hookLine2) },
                               createdAt: reel.createdAt)
         else { return nil }
         deleteReel(reel)
