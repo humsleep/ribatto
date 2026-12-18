@@ -16,6 +16,11 @@ struct RibattoApp: App {
     /// The opening card plays once per launch, over whatever comes next.
     @State private var showIntro = true
     @Environment(\.scenePhase) private var scenePhase
+    /// Ads — and with them the consent form and the tracking prompt — start
+    /// only once the user has seen a result, and not in the moment it lands:
+    /// set at launch or on coming back to the app. Before, the tracking prompt
+    /// was the first thing a new user was asked, over an empty library.
+    @State private var adsGate = false
 
     /// Before any view reads `rc_lang`: seeding it from a `.task` would let the
     /// first screen render in English and then switch, which is worse than
@@ -50,16 +55,6 @@ struct RibattoApp: App {
                                       systemImage: "rectangle.portrait.on.rectangle.portrait.angled")
                             }
                             .tag(1)
-                        // Not the old "All Clips" grid (removed 2026-10-11:
-                        // it repeated each match's own grid). Monthly goals
-                        // from the user's own matches; the rallies behind
-                        // them play in a swipe feed, for watching, not managing.
-                        ChallengesView(openLibrary: { tab = 0 })
-                            .tint(Theme.primaryText)
-                            .tabItem {
-                                Label(L.s("ch_tab", lang), systemImage: "target")
-                            }
-                            .tag(3)
                         StatsView(openLibrary: { tab = 0 })
                             .tint(Theme.primaryText)
                             .tabItem {
@@ -90,8 +85,9 @@ struct RibattoApp: App {
             // before didBecomeActive.
             // And they wait for the intro: a consent form or tracking prompt
             // landing on the title card reads as a broken launch.
-            .task(id: onboarded && !showIntro) {
-                guard onboarded, !showIntro else { return }
+            .task(id: onboarded && !showIntro && adsGate) {
+                guard onboarded, !showIntro, adsGate else { return }
+                ads.mayStart = true
                 while UIApplication.shared.applicationState != .active {
                     try? await Task.sleep(for: .milliseconds(200))
                     if Task.isCancelled { return }
@@ -104,6 +100,7 @@ struct RibattoApp: App {
                 await ads.start(isPro: pass.isPro)
             }
             .task {
+                adsGate = store.hasFirstResult
                 pass.owned = purchases.owned
                 store.isPro = pass.isPro
                 store.onProJob = { [weak pass] in pass?.consume() }
@@ -113,7 +110,6 @@ struct RibattoApp: App {
                 store.resolveMissingPlaceNames()
                 store.backfillCaptureDates()
                 #if DEBUG
-                Challenges.selfCheck()
                 TimeMap.selfCheck()
                 AutoCaptions.selfCheck()
                 if CommandLine.arguments.contains("-diagRender") {
@@ -148,7 +144,19 @@ struct RibattoApp: App {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { PlayReminder.reschedule(store.sessions, lang: lang) }
                 guard phase == .active, onboarded, !showIntro else { return }
+                if store.hasFirstResult { adsGate = true }
+                guard adsGate else { return }
                 Task { await ads.retryIfNeverStarted() }
+            }
+            // The first result in this launch: without this the tracking prompt
+            // waited for a relaunch, and a reviewer who never relaunches never
+            // meets it (2.1). A moment later, so it does not land on the result.
+            .onChange(of: store.hasFirstResult) { _, has in
+                guard has, !adsGate else { return }
+                Task {
+                    try? await Task.sleep(for: .seconds(8))
+                    adsGate = true
+                }
             }
             .onChange(of: purchases.owned) { _, owned in pass.owned = owned }
             .onChange(of: pass.isPro) { _, pro in

@@ -8,30 +8,16 @@ struct SeasonStats {
     var matches = 0
     var rallies = 0
     var totalSeconds = 0.0
-    var shots = 0
     /// With where it was, so the record opens the rally it is about.
     var longest: (seconds: Double, date: Date, session: UUID, number: Int)?
     var busiest: (rallies: Int, date: Date)?
     var monthMatches = 0
     var monthRallies = 0
-    /// All-time shots per rally — this is a personal record, not a monthly one.
-    var avgShots = 0.0
-    /// Month-over-month comparison, kept apart from the record above.
-    var monthAvgShots = 0.0
-    var prevAvgShots = 0.0
     var monthSeconds = 0.0
     /// Courts played at, most visited first.
     var places: [(name: String, visits: Int, rallies: Int)] = []
     /// Rallies per month, oldest first, always 6 entries.
     var monthly: [(month: Date, rallies: Int, matches: Int)] = []
-    /// Strikes per minute of play, all time.
-    var tempo: Double = 0
-
-    /// Only meaningful when both months actually have rallies; otherwise a
-    /// quiet month reads as a collapse in form.
-    var avgTrend: Double {
-        (prevAvgShots > 0 && monthAvgShots > 0) ? monthAvgShots - prevAvgShots : 0
-    }
 }
 
 /// Where the season's longest rally is, to open it.
@@ -148,15 +134,6 @@ struct StatsView: View {
                             record("chart.bar.fill", L.s("rec_busiest", lang),
                                    String(b.rallies), L.dateOnly(b.date, lang))
                         }
-                        // The trend compares this month with last, so the
-                        // figure beside it has to be this month's too. Pairing
-                        // it with the all-time average read as the record
-                        // itself having moved.
-                        record("figure.tennis", L.s("rec_avg", lang),
-                               String(format: "%.1f", s.monthAvgShots > 0 ? s.monthAvgShots
-                                                                          : s.avgShots),
-                               s.avgTrend == 0 ? "" :
-                                   String(format: "%@%.1f", s.avgTrend > 0 ? "+" : "", s.avgTrend))
                     }
                 }
 
@@ -178,10 +155,6 @@ struct StatsView: View {
                     HStack(spacing: 22) {
                         big(String(s.matches), L.s("matches", lang))
                         big(String(s.rallies), L.s("rallies", lang))
-                        big(String(s.shots), L.s("shots", lang))
-                        if s.tempo > 0 {
-                            big(String(Int(s.tempo.rounded())), L.s("tempo", lang))
-                        }
                     }
                 }
 
@@ -471,9 +444,6 @@ private struct ShareCard: View {
             if let b = stats.busiest {
                 line("chart.bar.fill", L.s("rec_busiest", lang), String(b.rallies))
             }
-            line("figure.tennis", L.s("rec_avg", lang),
-                 String(format: "%.1f", stats.avgShots),
-                 trend: stats.avgTrend)
         }
         .padding(28)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -490,8 +460,7 @@ private struct ShareCard: View {
                     .tracking(track(3))
                     .foregroundStyle(dim)
                 Text("\(String(stats.matches)) \(L.s("matches", lang))  ·  "
-                     + "\(String(stats.rallies)) \(L.s("rallies", lang))  ·  "
-                     + "\(String(stats.shots)) \(L.s("shots", lang))")
+                     + "\(String(stats.rallies)) \(L.s("rallies", lang))")
                     .font(.system(size: 27, weight: .bold, design: .rounded))
             }
             Spacer()
@@ -593,25 +562,15 @@ extension StatsView {
         var s = SeasonStats()
         let cal = Calendar.current
         let now = Date()
-        var monthShots = 0, monthRallyCount = 0
-        var prevShots = 0, prevRallyCount = 0
-
-        var tempoSum = 0.0, tempoCount = 0
-
         // From the detected rallies, not the clip files: "free up clip files"
         // keeps the record, and a match it emptied used to drop out of the season.
         for session in store.sessions {
             let segs = session.segments ?? []
             guard !segs.isEmpty else { continue }
-            for t in segs.compactMap(\.tempo) {
-                tempoSum += t; tempoCount += 1
-            }
             s.matches += 1
             s.rallies += segs.count
             let secs = segs.reduce(0) { $0 + $1.duration }
-            let hits = segs.reduce(0) { $0 + $1.hits }
             s.totalSeconds += secs
-            s.shots += hits
 
             // A 60 s+ block is usually several points the detector joined;
             // as a "personal record" it was a number the user never played.
@@ -630,12 +589,6 @@ extension StatsView {
                 s.monthMatches += 1
                 s.monthRallies += segs.count
                 s.monthSeconds += secs
-                monthShots += hits
-                monthRallyCount += segs.count
-            } else if let prev = cal.date(byAdding: .month, value: -1, to: now),
-                      cal.isDate(session.playedAt, equalTo: prev, toGranularity: .month) {
-                prevShots += hits
-                prevRallyCount += segs.count
             }
         }
         // last six months of activity, zero-filled so the chart keeps its shape
@@ -668,10 +621,6 @@ extension StatsView {
             .map { (name: $0.key, visits: $0.value.visits, rallies: $0.value.rallies) }
             .sorted { ($0.visits, $0.rallies) > ($1.visits, $1.rallies) }
 
-        s.avgShots = s.rallies > 0 ? Double(s.shots) / Double(s.rallies) : 0
-        s.monthAvgShots = monthRallyCount > 0 ? Double(monthShots) / Double(monthRallyCount) : 0
-        s.prevAvgShots = prevRallyCount > 0 ? Double(prevShots) / Double(prevRallyCount) : 0
-        s.tempo = tempoCount > 0 ? tempoSum / Double(tempoCount) : 0
         return s
     }
 }

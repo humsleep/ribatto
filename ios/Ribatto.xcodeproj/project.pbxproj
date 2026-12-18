@@ -215,8 +215,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Ribatto-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Ribatto records your match with the camera.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Ribatto records sound with your match video so it can find rallies by the sound of the ball, and records the voiceovers you add to clips.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Ribatto records the voiceovers you add to your clips.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Ribatto saves the clips it makes to your Photos library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ribatto reads the match videos you pick so it never has to copy them.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Ribatto turns speech in your clips into captions. Recognition runs on this iPhone only.";
@@ -255,8 +254,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Ribatto-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Ribatto records your match with the camera.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Ribatto records sound with your match video so it can find rallies by the sound of the ball, and records the voiceovers you add to clips.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Ribatto records the voiceovers you add to your clips.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Ribatto saves the clips it makes to your Photos library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ribatto reads the match videos you pick so it never has to copy them.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Ribatto turns speech in your clips into captions. Recognition runs on this iPhone only.";

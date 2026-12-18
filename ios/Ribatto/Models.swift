@@ -48,7 +48,7 @@ enum Sport: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .tennis, .padel: return "🎾"
         case .badminton: return "🏸"
-        case .pickleball: return "🥎"
+        case .pickleball: return "🏓"
         }
     }
 }

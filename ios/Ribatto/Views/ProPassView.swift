@@ -327,7 +327,7 @@ struct ProPassView: View {
             // debug line on the pass sheet. Google's own "Test mode" tag on
             // every test ad already tells a TestFlight tester what they see.
             if AdsManager.distribution == .debug {
-                Text("TEST ADS — \(AdsManager.distribution.rawValue) install")
+                Text("ADS OFF — \(AdsManager.distribution.rawValue) install")
                     .font(.caption2.bold())
                     .foregroundStyle(.orange)
                     .padding(.top, 2)

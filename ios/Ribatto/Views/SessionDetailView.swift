@@ -59,6 +59,8 @@ struct SessionDetailView: View {
     @State private var onScreen = false
 
     @State private var saveMessage: String?
+    /// Building the rallies-only player: the button shows it and ignores repeats.
+    @State private var preparingPreview = false
     @State private var editingPlace = false
     @State private var placeDraft = ""
 
@@ -66,6 +68,7 @@ struct SessionDetailView: View {
     private enum Destination: Identifiable {
         case clip(ClipInfo)
         case merged(URL, orientation: String?, titleKey: String = "merged", marks: [Double] = [])
+        case preview(AVPlayer, orientation: String, marks: [Double])
         case pro(feature: String?)
         case caption
         case targetPlayer
@@ -78,6 +81,7 @@ struct SessionDetailView: View {
             switch self {
             case .clip(let c): return "clip-" + c.id
             case .merged(let u, _, _, _): return "merged-" + u.lastPathComponent
+            case .preview: return "preview"
             case .pro(let f): return "pro-" + (f ?? "")
             case .caption: return "caption"
             case .targetPlayer: return "target-player"
@@ -416,6 +420,12 @@ struct SessionDetailView: View {
         case .merged(let url, let orientation, let titleKey, let marks):
             HighlightPlayerSheet(url: url, name: L.s(titleKey, lang),
                                  orientation: orientation, marks: marks, recap: recap)
+        case .preview(let player, let orientation, let marks):
+            // Tied to the sheet's own life, so no path can leave the render paused.
+            HighlightPlayerSheet(preview: player, name: L.s("rallies_only", lang),
+                                 orientation: orientation, marks: marks, recap: recap)
+                .onAppear { store.previewing = true }
+                .onDisappear { store.previewing = false }
         case .pro(let feature):
             ProPassView(feature: feature)
         case .caption:
@@ -1171,7 +1181,7 @@ struct SessionDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
             // While detecting the tier is still open; from render on it is baked.
-            if !pass.isPro, ads.showing, stage.tierOpen {
+            if !pass.isPro, ads.showing, stage.tierOpen, store.hasFirstResult {
                 PassLine { open(.pro(feature: nil)) }
                     .padding(.top, 2)
             }
@@ -1401,9 +1411,28 @@ struct SessionDetailView: View {
         }
     }
 
+    /// The same, from the original while the clips are still being made.
+    private func previewRallies(_ session: Session) {
+        guard !preparingPreview else { return }
+        preparingPreview = true
+        Task {
+            defer { preparingPreview = false }
+            if let p = await store.ralliesPreview(in: session) {
+                // Left the screen while it was built: nothing to show it on.
+                guard onScreen else { return }
+                destination = .preview(AVPlayer(playerItem: p.item), orientation: p.frame, marks: p.starts)
+            } else {
+                saveMessage = L.s("merge_failed", lang)
+            }
+        }
+    }
+
     /// Free: the match with only the rallies left, back to back.
     private func playAllRallies(_ session: Session) {
+        guard !preparingPreview else { return }
+        preparingPreview = true
         Task {
+            defer { preparingPreview = false }
             if let joined = await store.mergeAllRallies(in: session) {
                 destination = .merged(joined.url, orientation: joined.frame,
                                       titleKey: "rallies_only", marks: joined.starts)
@@ -1534,6 +1563,20 @@ struct SessionDetailView: View {
         let ready = ranked.filter(\.isReady)
         return Group {
             if busy {
+              VStack(spacing: 10) {
+                // Detection is done: the rallies can play from the original now
+                // instead of after every clip is made.
+                if case .render? = store.progress[session.id], (session.segments?.count ?? 0) >= 2 {
+                    Button { previewRallies(session) } label: {
+                        Label(L.s("rallies_only", lang),
+                              systemImage: preparingPreview ? "hourglass" : "forward.end.alt")
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .rcPrimary()
+                    .disabled(preparingPreview)
+                }
                 // Not a dimmed button: at 30% the label could not be read, and the
                 // only thing worth saying while busy is how far along the clips are.
                 // No count: the progress card right above already says
@@ -1547,17 +1590,20 @@ struct SessionDetailView: View {
                     .padding(.horizontal, 16)
                     .background(Theme.surface, in: Capsule())
                     .accessibilityElement(children: .combine)
+              }
             } else if ready.count >= 2 {
                 // Leads: rewatching or sending the match without the dead time is
                 // what players asked for; the reel is the extra for social.
                 VStack(spacing: 10) {
                     Button { playAllRallies(session) } label: {
-                        Label(L.s("rallies_only", lang), systemImage: "forward.end.alt")
+                        Label(L.s("rallies_only", lang),
+                              systemImage: preparingPreview ? "hourglass" : "forward.end.alt")
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity)
                     }
                     .rcPrimary()
+                    .disabled(preparingPreview)
                     reelButton(session, ready).rcSecondary()
                 }
             } else {

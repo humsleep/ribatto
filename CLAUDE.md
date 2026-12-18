@@ -20,13 +20,13 @@
 
 ```
 ios/Ribatto/
-  RibattoApp.swift   진입점 · 온보딩 분기 · 4탭(라이브러리/릴스/도전/시즌)
+  RibattoApp.swift   진입점 · 온보딩 분기 · 3탭(라이브러리/릴스/시즌)
   Models.swift       Sport·Sensitivity·AspectSetting·Session·RallySegment·CaptionSettings
   L10n.swift         인앱 다국어 9종 (en 기본 / ko ja es pt de fr it zh-Hans)
   CaptionText.swift  캡션 토큰 → 클립별 문구 치환
   Engine/            ★ 핵심 로직: AudioLoader · RallyDetector · SoundCheck · SmartCrop · PlayerTracker · ClipExporter ·
                      Stabilizer · ReelBuilder · FrameSequence · PersonDetector · HighlightMerger · VideoProbe
-  Store/             Challenges · SessionStore · ProPass · PurchaseManager · AdsManager · BackgroundWork
+  Store/             SessionStore · ProPass · PurchaseManager · AdsManager · BackgroundWork
   Views/             화면들 (Editor/ 등)
 ios/Eval/            감지 평가 (docs/claude/eval.md)
 ios/Tools/           스크린샷·검증 도구

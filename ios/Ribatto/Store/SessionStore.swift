@@ -39,6 +39,13 @@ struct RallyEdit: Equatable {
 @MainActor
 final class SessionStore: ObservableObject {
     @Published var sessions: [Session] = []
+    /// True once any match has come back with rallies: the user has seen what
+    /// the app does. Offers, the ad SDK and its consent wait for this.
+    var hasFirstResult: Bool { sessions.contains { $0.segments?.isEmpty == false } }
+    /// True while the rallies-only preview plays from the original. The render
+    /// waits between clips meanwhile: a 4K decode beside the encoder is the
+    /// memory pressure that made iOS reset the media server (-11819) on device.
+    var previewing = false
     @Published var progress: [UUID: ProcessingStage] = [:] {
         didSet { syncBackground() }
     }
@@ -141,7 +148,10 @@ final class SessionStore: ObservableObject {
     /// Starts the system's background progress for a pipeline run the user
     /// just asked for. Must be called while the app is in front.
     private func beginWork(_ id: UUID) {
-        BackgroundWork.requestNotificationPermission()
+        // From the second match on: during the first, the permission prompt
+        // landed right on top of the Photos one, before the app had shown
+        // anything worth being told about.
+        if hasFirstResult { BackgroundWork.requestNotificationPermission() }
         backgroundSessionID = id
         let subtitle = sessions.first { $0.id == id }.map { L.dateTime($0.playedAt, lang) } ?? ""
         background.begin(title: L.s("stage_audio", lang), subtitle: subtitle)
@@ -620,28 +630,6 @@ final class SessionStore: ObservableObject {
         await processQueued(ids + sessions.filter { $0.segments == nil }.map(\.id))
     }
     #endif
-
-    /// Puts an in-app recording into the Photos library and returns its
-    /// identifier, so the session can reference it like any imported video.
-    ///
-    /// A recording used to live only inside the app — the camera picker does
-    /// not write to Photos — so deleting its session deleted the match for
-    /// good, and it took the app's storage twice over nothing.
-    func saveRecordingToPhotos(_ url: URL) async -> String? {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        guard status == .authorized || status == .limited else { return nil }
-        var identifier: String?
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                let request = PHAssetCreationRequest.forAsset()
-                let options = PHAssetResourceCreationOptions()
-                options.shouldMoveFile = false
-                request.addResource(with: .video, fileURL: url, options: options)
-                identifier = request.placeholderForCreatedAsset?.localIdentifier
-            }
-        } catch { return nil }
-        return identifier
-    }
 
     @discardableResult
     private func register(name: String, assetIdentifier: String?,
@@ -1432,6 +1420,11 @@ final class SessionStore: ObservableObject {
                 var attempt = 0
                 while true {
                     await waitForForeground()
+                    // Not in the background: the preview is paused there, and a
+                    // waiting background render would end the system task idle.
+                    while previewing && UIApplication.shared.applicationState != .background {
+                        try? await Task.sleep(for: .milliseconds(300))
+                    }
                     let trips = backgroundTrips
                     #if DEBUG
                     DebugLog.write("clip \(i + 1) start state=\(UIApplication.shared.applicationState.rawValue)")
@@ -1846,6 +1839,48 @@ final class SessionStore: ObservableObject {
         guard chosen.count >= 2,
               let joined = await join(chosen, as: "rallies.mp4", in: session) else { return nil }
         return (joined.url, shape, joined.starts)
+    }
+
+    /// The match with only the rallies, played straight from the original —
+    /// ready the moment detection ends instead of after every clip is made.
+    /// Nothing is written: the composition only points into the source.
+    func ralliesPreview(in s: Session) async -> (item: AVPlayerItem, frame: String, starts: [Double])? {
+        let segs = (s.segments ?? []).sorted { $0.start < $1.start }
+        guard segs.count >= 2, let asset = await loadAsset(s),
+              let video = try? await asset.loadTracks(withMediaType: .video).first,
+              let duration = try? await asset.load(.duration) else { return nil }
+        let audio = try? await asset.loadTracks(withMediaType: .audio).first
+        // Tracks often end a little before the asset; a range past a track's
+        // end throws and would sink the whole preview.
+        let videoEnd = (try? await video.load(.timeRange))?.end ?? duration
+        let audioEnd = try? await audio?.load(.timeRange).end
+        let comp = AVMutableComposition()
+        guard let cv = comp.addMutableTrack(withMediaType: .video,
+                                            preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        let ca = audio == nil ? nil : comp.addMutableTrack(withMediaType: .audio,
+                                                          preferredTrackID: kCMPersistentTrackID_Invalid)
+        var starts: [Double] = []
+        var at = CMTime.zero
+        for seg in segs {
+            // Clamped to the real length: a range past the end stalls playback.
+            let start = CMTime(seconds: max(0, seg.start), preferredTimescale: 600)
+            let end = CMTimeMinimum(CMTime(seconds: seg.end, preferredTimescale: 600),
+                                    CMTimeMinimum(duration, videoEnd))
+            guard end > start else { continue }
+            let range = CMTimeRange(start: start, end: end)
+            do { try cv.insertTimeRange(range, of: video, at: at) } catch { return nil }
+            if let audio, let ca, let audioEnd {
+                let aRange = CMTimeRange(start: start, end: CMTimeMinimum(end, audioEnd))
+                if aRange.duration > .zero { try? ca.insertTimeRange(aRange, of: audio, at: at) }
+            }
+            starts.append(at.seconds)
+            at = at + range.duration
+        }
+        guard starts.count >= 2 else { return nil }
+        let transform = (try? await video.load(.preferredTransform)) ?? .identity
+        cv.preferredTransform = transform
+        let shown = ((try? await video.load(.naturalSize)) ?? .zero).applying(transform)
+        return (AVPlayerItem(asset: comp), abs(shown.height) > abs(shown.width) ? "vertical" : "landscape", starts)
     }
 
     private func join(_ chosen: [ClipInfo], as name: String,

@@ -177,6 +177,12 @@ final class AdsManager: NSObject, ObservableObject {
     /// first turns a forgotten Release setting into "no ads" rather than a
     /// crash on the App Store.
     static var configured: Bool {
+        // Xcode and simulator installs run without ads at all: Google's test
+        // units still put a "Test mode" banner over every screen being worked
+        // on. TestFlight keeps test ads — App Review installs are TestFlight
+        // receipts, and the reviewer has to meet the tracking prompt and the
+        // rewarded pass.
+        guard distribution != .debug else { return false }
         guard let id = Bundle.main.object(forInfoDictionaryKey: "GADApplicationIdentifier") as? String
         else { return false }
         return id.hasPrefix("ca-app-pub-") && id.contains("~") && !Unit.banner.isEmpty
@@ -228,6 +234,9 @@ final class AdsManager: NSObject, ObservableObject {
 
     /// A pass switches ads off the moment it is granted, and back on the
     /// minute it ends, without a relaunch.
+    /// Set once the user has seen a first result; until then nothing starts the SDK.
+    var mayStart = false
+
     func setPro(_ pro: Bool) {
         // A pass just ran out: the first free minutes are not an ad's moment.
         // The usual spacing counts from the expiry, as if one had just shown.
@@ -235,7 +244,9 @@ final class AdsManager: NSObject, ObservableObject {
         isPro = pro
         holdAfterRecentPass()
         refreshShowing()
-        if !pro && !started { Task { await start(isPro: false) } }
+        // Not before the first result: a pass or refund ending on a fresh
+        // install would otherwise raise the consent form and tracking prompt.
+        if !pro && !started && mayStart { Task { await start(isPro: false) } }
     }
 
     private func gatherConsent() async {

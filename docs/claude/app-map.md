@@ -5,7 +5,7 @@ CLAUDE.md에서 옮김. 파일별 역할·설계 이유·실측 기록.
 
 ```
 ios/Ribatto/
-  RibattoApp.swift        진입점 · 온보딩 분기 · 4탭(라이브러리/릴스/도전/시즌, 태그 0/1/3/2). "모든 클립" 탭은 2026-10-11 삭제(세션 격자와 겹쳤다)
+  RibattoApp.swift        진입점 · 온보딩 분기 · 3탭(라이브러리/릴스/시즌, 태그 0/1/2). "모든 클립" 탭은 2026-10-11, 도전 탭·하이라이트 피드는 2026-12-19 삭제(첫 실행에 빈 화면+배너, 하이라이트는 그 탭에서만 들어갔다)
   Models.swift             Sport·Sensitivity·AspectSetting·Session·RallySegment·CaptionSettings
   L10n.swift               인앱 다국어 9종 (en 기본 / ko ja es pt de fr it zh-Hans) — 문자열은 9곳 모두 추가
                            s()는 없는 키를 영어로 폴백한다. 키 누락 검사는 세션 기록의 파서 스크립트 참고
@@ -98,16 +98,11 @@ ios/Ribatto/
                            2.0(2026-11-17): "랠리만 이어 보기"(`mergeAllRallies` → rallies.mp4, **무료**)가 세션 화면의 주 버튼, 30초 릴스는 보조.
                            완성 클립을 경기 순서로 무재인코딩 병합한다(무료는 720p+워터마크 그대로). 비율이 다른 클립은 다수 비율만 남긴다.
                            병합기가 클립별 시작 시각을 돌려주고 재생기(`ZoomableVideo(marks:)`)가 이전·다음 랠리와 "랠리 N / M"을 보여 준다.
-                           렌더 중에 원본으로 바로 보여 주는 안은 접었다 — 4K 원본 디코딩이 인코더와 메모리를 다툰다(히어로와 같은 이유)
+                           렌더 중에는 원본에서 바로 재생한다(2026-12-19, `ralliesPreview` — AVMutableComposition, 파일을 쓰지 않음, 공유 버튼 대신 "다 되면 공유").
+                           4K 원본 디코딩이 인코더와 메모리를 다투므로 미리보기가 열린 동안 렌더는 클립 사이에서 멈춘다(`previewing`). 진행 중인 클립 하나는 겹친다 — 기기 확인 필요
                            근거: 사용자가 직접 요청한 것은 "죽은 시간 뺀 전체 경기"였고 SNS 릴스 요청은 찾지 못했다(메모리 growth-diagnosis)
     VideoProbe.swift       메타데이터 + 포스터
   Store/
-    Challenges.swift       도전 탭 로직(2.1, 2026-11-18): 내 기록에서 뽑는 이번 달 도전 3~4개 — 경기 수(지난달만큼, 2~8) · 긴 랠리(지난달 개수만큼, 5개 단위 5~50 —
-                           고정 5개는 첫 경기에 끝났다. 기준은 과거 랠리 길이 상위 25%, 5초 단위 10~40초, 기록 20개 미만이면 15초) · 최장 랠리 넘기(이전 기록이 있을 때만) ·
-                           랠리 시간(지난달 분, 10~120분). 저장하는 것이 없다 — 지난 달 결과도 같은 함수를 그 달에 돌린 값이다.
-                           타구 수는 쓰지 않는다(옆 코트 소리로 틀린다). 시즌 탭과 같은 모집단: `playedAt`, 60초 넘는 구간 제외.
-                           연속 기록·"놓쳤어요" 없음. 지난 달 목록은 하나라도 달성한 달만 보인다("0 / 3"은 꾸중이다).
-                           Debug 실행마다 `selfCheck()` 단언. 접은 안("다음 경기" 일정·알림 탭)은 ios/PLAN_2.1_NEXT_TAB.md, 채택 근거는 ios/PLAN_2.1_CHALLENGES_TAB.md
     SessionStore.swift     세션 영속화 + 처리 파이프라인 (process → render). 모든 상태의 소유자
                            클립이 이미 있으면 재렌더는 clips.staging에 만들고 전부 끝난 뒤에 바꿔치기한다(`swapInStaged`).
                            감지 결과도 그때 함께 기록된다 — 중간에 실패하면 옛 클립과 옛 랠리가 그대로 남는다
@@ -150,7 +145,7 @@ ios/Ribatto/
                            판별: 시뮬레이터·DEBUG → debug · `embedded.mobileprovision` 있으면 → debug ·
                            영수증이 `sandboxReceipt`면 → testflight · 그 외 → appstore.
                            FC Scope(`/Volumes/PortableSSD/workspace/fcscope-app/FCScope/Core/Config.swift`)가 같은 계정에서 쓰는 방식을 가져왔다.
-                           개발 설치(debug)에서만 패스 화면에 주황색 "TEST ADS — debug install"이 뜬다. TestFlight에서는 숨긴다 —
+                           개발 설치(debug: Xcode·시뮬레이터·Ad-hoc)는 광고 SDK를 아예 시작하지 않는다(2026-12-19, `AdsManager.configured`) — 패스 화면에 주황색 "ADS OFF — debug install", Pro 테스트는 Debug Pro로. TestFlight는 테스트 광고 유지. TestFlight에서는 숨긴다 —
                            심사 설치도 sandboxReceipt라 심사자에게 디버그 문구가 보였을 것이다(2026-09-28). 심사자는 구글 테스트 광고로 패스를 연다
                            앱 ID는 빌드 설정 GAD_APPLICATION_ID(Debug=구글 테스트 ID, Release=실제 ID, 2026-09-22 아카이브에서 확인)
                            단위 ID는 Unit(Debug만 테스트값)
@@ -177,7 +172,7 @@ ios/Ribatto/
                            타임라인에 효과 줄(`fxTrack`)이 효과가 생기면 나타난다. 자막 도구는 목록(자막·이름표·스티커)으로 열린다 — 누르자마자 자막을 만들면 나머지 둘이 숨는다.
                            "모든 클립에 적용"은 저장 안 한 트림·자막을 먼저 저장한 뒤 적용한다(예전엔 닫히면서 버렸다). 녹음한 파일은 편집기를 나갈 때 클립이 안 쓴 것만 지운다.
                            TrimmerBar/PryntTrimmerView는 더는 쓰이지 않는다 · TargetPlayerSheet(추적 대상 선택)
-                           LibraryView(헤더는 + 메뉴(사진·파일·촬영)와 톱니(AppSettingsView: 언어·개인정보·라이선스·광고 동의)뿐.
+                           LibraryView(헤더는 + 메뉴(사진·파일)와 톱니(AppSettingsView: 언어·개인정보·라이선스·광고 동의)뿐.
                            선택은 세션 카드 길게 누르기. 검색·종목 칩은 세션 8개 이상일 때만)
                            AnalysisStrip(감지 중 포스터·파형·진행·남은 시간, 감지 후 랠리 구간 표시. 상태는 Store/AnalysisFeed — 비영속·세션별)
                            StatsView · CaptionEditorView · ProPassView(Pro 안내 + 리워드 광고 버튼) 등
@@ -185,12 +180,6 @@ ios/Ribatto/
                            60초 넘는 구간은 `RallySegment.looksMerged`(여러 랠리가 붙은 것) — "긴 구간" 배지, 히어로·베스트·30초 릴스 후보에서 제외(전부 길면 예외)
                            AddRallySheet(놓친 랠리 수동 추가) · PrivacyView(앱 내 개인정보 설명 — 코드 동작과 항상 일치시킬 것)
                            ReelsView: 완성된 릴스 보관함. 파일은 sessions/reels/ 에 id.mp4 + id.jpg + id.json(ReelInfo)
-                           ChallengesView(도전 탭): 요약("1 / 3 달성 · N일 남음") → 도전 행(진행 막대는 `court`, 달성은 흰 체크) → 하이라이트 버튼 → 지난 달.
-                           행을 누르면 그 숫자를 만든 랠리만 HighlightsView로 재생한다(랠리가 없는 행은 `allowsHitTesting(false)` — `.disabled`는 카드를 통째로 흐리게 한다)
-                           HighlightsView(전체 화면 cover): 완성 클립을 한 화면에 하나씩 넘겨 보는 피드. 안 본 랠리 먼저(`rc_hl_seen`), 무음 반복·탭하면 소리(`rc_hl_muted`).
-                           플레이어 하나를 보이는 쪽으로 옮긴다. 원본은 재생하지 않는다(히어로와 같은 이유). 페이지는 하단 안전영역까지 채운다 — 안 채우면 다음 장 윗부분이 비친다.
-                           "경기" 버튼은 피드를 닫고 도전 탭의 스택에 세션을 민다. cover 안에서 SessionDetailView를 밀면 그 배너 슬롯이 공용 배너를 가져가고,
-                           cover가 닫혀도 아래 탭 슬롯은 창을 떠난 적이 없어 되찾지 못한다(빈 띠가 남는다, 2026-11-18 시뮬레이터)
                            OrientationGate.swift: 세로 고정 + 재생 화면만 가로 허용
 ```
 

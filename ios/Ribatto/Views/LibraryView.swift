@@ -36,8 +36,6 @@ struct LibraryView: View {
     @State private var confirmDiscard = false
     @State private var importing = false
     @State private var showPro = false
-    @State private var recording = false
-    @State private var cameraAlert = false
     @State private var importError: String?
     @State private var selecting = false
     @State private var selection: Set<UUID> = []
@@ -51,7 +49,7 @@ struct LibraryView: View {
     /// Sessions some finished reel was built from, for the card's "Reels ✓".
     @State private var reelSessions: Set<UUID> = []
 
-    enum ImportSource { case photos, files, record }
+    enum ImportSource { case photos, files }
 
     /// Text match on the sport and the date shown on the card, plus the
     /// sport chip — enough to find "that badminton match last week".
@@ -104,12 +102,16 @@ struct LibraryView: View {
                 }
             }
             // The pass is the only way to Pro, so it keeps its own line.
-            HStack(spacing: 10) {
-                entitlementPill
-                Spacer(minLength: 0)
+            // Not before the first result: an offer for a watermark-free copy of
+            // something the user has not seen yet only stands in the way.
+            if pass.isPro || store.hasFirstResult {
+                HStack(spacing: 10) {
+                    entitlementPill
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 10)
             Group {
                 if store.sessions.isEmpty && !importing {
                     EmptyStateBox { emptyState }
@@ -122,7 +124,7 @@ struct LibraryView: View {
                             if importing { ProgressView().padding() }
                             recoveredCard
                             // Once for all imports, not per card: the user waits here.
-                            if !pass.isPro, ads.showing, store.sessions.contains(where: {
+                            if !pass.isPro, ads.showing, store.hasFirstResult, store.sessions.contains(where: {
                                 store.progress[$0.id]?.tierOpen == true }) {
                                 PassLine { showPro = true }
                             }
@@ -216,31 +218,6 @@ struct LibraryView: View {
                 sportFilter = nil
                 placeFilter = nil
             }
-            .fullScreenCover(isPresented: $recording) {
-                VideoRecorder { url in
-                    importing = true
-                    Task {
-                        let name = importName()
-                        // Into Photos first, then referenced from there like
-                        // any import: the recording survives the session being
-                        // deleted, and the app does not hold a second copy.
-                        // Without Photos access it stays a private copy.
-                        var id: UUID?
-                        if let asset = await store.saveRecordingToPhotos(url) {
-                            id = await store.importFromPhotos(identifier: asset, fallback: url,
-                                                              name: name, detect: false)
-                        } else {
-                            id = await store.importVideo(from: url, name: name, detect: false,
-                                                         rescue: true)
-                        }
-                        importing = false
-                        guard let id else { importError = L.s("import_failed", lang); return }
-                        path.append(id)
-                        await store.processQueued([id])
-                    }
-                }
-                .ignoresSafeArea()
-            }
             .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItems,
                           maxSelectionCount: 20, selectionBehavior: .ordered,
                           matching: .videos, photoLibrary: .shared())
@@ -275,9 +252,6 @@ struct LibraryView: View {
             .alert(rescueMessage ?? "", isPresented: Binding(
                 get: { rescueMessage != nil }, set: { if !$0 { rescueMessage = nil } })) {
                 Button("OK", role: .cancel) { rescueMessage = nil }
-            }
-            .alert(L.s("camera_unavailable", lang), isPresented: $cameraAlert) {
-                Button("OK", role: .cancel) {}
             }
             .alert(importError ?? "", isPresented: Binding(
                 get: { importError != nil }, set: { if !$0 { importError = nil } })) {
@@ -345,22 +319,22 @@ struct LibraryView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "sportscourt")
+            Image(systemName: "tennis.racket")
                 .font(.system(size: 54, weight: .light))
                 .foregroundStyle(Theme.secondaryText)
             Text(L.s("lib_empty_title", lang)).font(.title3.bold())
             Text(L.s("lib_empty_body", lang))
                 .font(.subheadline).foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
+            // One tap to the picker: almost every match is already in Photos.
+            // Files (action cameras, AirDrop) is the quieter second way.
             VStack(spacing: 10) {
-                Menu { importMenuItems } label: { bigImportLabel }
-                Button {
-                    begin(.record)
-                } label: {
-                    Label(L.s("record", lang), systemImage: "video.fill")
-                        .font(.subheadline.bold())
+                Button { begin(.photos) } label: { bigImportLabel }
+                Button { begin(.files) } label: {
+                    Label(L.s("import_files", lang), systemImage: "folder")
+                        .font(.subheadline)
                 }
-                .rcSecondary()
+                .tint(Theme.secondaryText)
             }
             .padding(.top, 8)
         }
@@ -444,14 +418,10 @@ struct LibraryView: View {
             .foregroundStyle(Theme.onPrimary)
     }
 
-    /// Every way a match gets in, in one menu: Photos, Files, or shooting
-    /// it in-app (the recording goes straight into detection).
+    /// Every way a match gets in, in one menu: Photos or Files.
     private var importButton: some View {
         Menu {
             importMenuItems
-            Button { begin(.record) } label: {
-                Label(L.s("record", lang), systemImage: "video.fill")
-            }
         } label: {
             Label(L.s("import_video", lang), systemImage: "plus")
         }
@@ -484,13 +454,16 @@ struct LibraryView: View {
         switch source {
         case .photos:
             showPhotoPicker = false
-            Task { @MainActor in showPhotoPicker = true }
+            // Access first, then the picker: asked after the pick, "Limited"
+            // made the user choose the match twice and "Don't Allow" fell back
+            // to copying gigabytes. Returns at once when already decided.
+            Task { @MainActor in
+                _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+                showPhotoPicker = true
+            }
         case .files:
             showFileImporter = false
             Task { @MainActor in showFileImporter = true }
-        case .record:
-            guard VideoRecorder.isAvailable else { cameraAlert = true; return }
-            recording = true
         }
     }
 
@@ -564,8 +537,7 @@ struct LibraryView: View {
                 }
                 .rcSecondary(destructive: true)
             }
-            .confirmationDialog(L.s("recovered_discard_confirm", lang),
-                                isPresented: $confirmDiscard, titleVisibility: .visible) {
+            .alert(L.s("recovered_discard_confirm", lang), isPresented: $confirmDiscard) {
                 Button(L.s("delete", lang), role: .destructive) { store.discardRecovered() }
                 Button(L.s("cancel", lang), role: .cancel) {}
             }
@@ -699,7 +671,7 @@ struct SessionCard: View {
         } else {
             ZStack {
                 Theme.surfaceHigh
-                Image(systemName: "sportscourt")
+                Image(systemName: "tennis.racket")
                     .font(.largeTitle)
                     .foregroundStyle(Theme.secondaryText)
             }

@@ -70,3 +70,15 @@ CLAUDE.md에서 옮김.
 - **월간 30초**(`Views/MonthReelCard`, 시즌 탭): 1~14일은 지난달, 이후는 이번 달. 경기마다 베스트 완성 클립(6초 이상) → 점수 상위 5경기 → 시간순,
   2경기 이상일 때만. 첫 화면 문구는 "11월 · 4경기 · 37랠리"(`ReelRequest.hook` → `buildReel(hookOverride:)`). 이 문구는 `ReelInfo.hookLine1/2`에 저장돼 다시 만들기에도 남는다. 카드 계획은 `.task(id:)`에서 계산한다(본문에서 하면 진행 틱마다 파일을 훑는다). 라이브러리 1~14일 카드(P5)는 넣지 않았다.
 - Live Activity는 만들지 않는다: iOS 26의 BGContinuedProcessingTask가 이미 잠금화면·다이내믹 아일랜드에 진행률을 보여 준다.
+
+## 첫 결과 전에는 묻지도 팔지도 않는다 (2026-12-19)
+
+기준은 `SessionStore.hasFirstResult`(랠리가 나온 경기가 하나라도 있음). 그 전에는:
+- 광고 SDK를 시작하지 않는다 → UMP 동의·ATT 요청도 없다. 첫 결과가 생긴 뒤 다음 실행 또는 앱 복귀(.active) 때 시작한다(`RibattoApp.adsGate`).
+- Pro 알약·PassLine을 숨긴다(라이브러리·세션 진행 카드).
+- 처리 시작 때 알림 권한을 묻지 않는다(두 번째 경기부터).
+사진 권한은 고르기 **전에** 묻는다(`LibraryView.launch(.photos)`). 거부해도 선택기는 열린다(복사 경로).
+같은 날 앱 안 촬영(VideoRecorder)·도전 탭·하이라이트 피드·시즌 탭의 타구 수 통계(P14 위반)를 지웠다. 예전 촬영 복구 카드는 기존 설치용으로 남겼다.
+개발 설치(Xcode·시뮬레이터·Ad-hoc)는 광고를 아예 시작하지 않는다 — "Test mode" 배너가 작업 화면을 덮었다. TestFlight는 테스트 광고를 유지한다:
+심사 설치도 TestFlight 영수증이라, 끄면 심사자가 ATT 요청과 리워드 패스를 볼 수 없다(2.1 거절 사유).
+첫 결과가 생기면 같은 실행 안에서도 8초 뒤 광고(동의·ATT)를 시작한다(`onChange(of: hasFirstResult)`). 재실행만 기다리면 심사자는 ATT를 못 본다.

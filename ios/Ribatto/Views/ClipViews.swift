@@ -688,7 +688,9 @@ enum RallyPreview {
 struct HighlightPlayerSheet: View {
     @AppStorage("rc_lang") private var lang = "en"
     @Environment(\.dismiss) private var dismiss
-    let url: URL
+    /// nil while the match plays from the original before its clips exist:
+    /// there is no file to send yet.
+    let url: URL?
     let name: String
     /// The frame the session was rendered to. A vertical highlight gains
     /// nothing from turning the phone — it would just lie on its side inside
@@ -712,7 +714,7 @@ struct HighlightPlayerSheet: View {
     /// The file's size, said under the button: a whole match can be larger
     /// than a messenger accepts, and the user should know before choosing one.
     private var size: String? {
-        guard let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return nil }
+        guard let bytes = (try? url?.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return nil }
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
@@ -723,6 +725,17 @@ struct HighlightPlayerSheet: View {
         self.marks = marks
         self.recap = recap
         _player = State(initialValue: AVPlayer(url: url))
+    }
+
+    /// Takes a player, not an item: SwiftUI runs this init on every redraw,
+    /// and an item handed to a second AVPlayer throws (crashed on first tap).
+    init(preview player: AVPlayer, name: String, orientation: String?, marks: [Double], recap: String?) {
+        self.url = nil
+        self.name = name
+        self.orientation = orientation
+        self.marks = marks
+        self.recap = recap
+        _player = State(initialValue: player)
     }
 
     var body: some View {
@@ -751,13 +764,21 @@ struct HighlightPlayerSheet: View {
                 // for, so it is a button under the picture, not an icon.
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 6) {
-                        ShareLink(item: url, message: Text((recap.map { $0 + "\n\n" } ?? "") + L.shareMessage(lang))) {
-                            Label(L.s("share_partners", lang), systemImage: "paperplane.fill")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 50)
+                        if let url {
+                            ShareLink(item: url, message: Text((recap.map { $0 + "\n\n" } ?? "") + L.shareMessage(lang))) {
+                                Label(L.s("share_partners", lang), systemImage: "paperplane.fill")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 50)
+                            }
+                            .rcPrimary()
+                            .simultaneousGesture(TapGesture().onEnded { shared = true })
+                        } else {
+                            Label(L.s("preview_share_later", lang), systemImage: "hourglass")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .rcPrimary()
-                        .simultaneousGesture(TapGesture().onEnded { shared = true })
                         if let size {
                             Text(String(format: L.s("share_size_fmt", lang), size))
                                 .font(.caption).foregroundStyle(.secondary)
