@@ -112,6 +112,7 @@ struct RibattoApp: App {
                 store.backfillCaptureDates()
                 #if DEBUG
                 TimeMap.selfCheck()
+                PoseTrack.selfCheck()
                 AutoCaptions.selfCheck()
                 if CommandLine.arguments.contains("-diagRender") {
                     await store.runDiagnostics()

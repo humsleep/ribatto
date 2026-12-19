@@ -42,6 +42,9 @@ struct ZoomableVideo: View {
     /// Rally start times in the file. Non-empty adds previous/next rally
     /// buttons and "3 / 12": reviewing a match means jumping point to point.
     var marks: [Double] = []
+    /// The near player's body lines (clip player, Pro). Drawn under the zoom
+    /// so they stay on the body when the picture is pinched.
+    var pose: [PoseTrack.Frame]? = nil
 
     @State private var zoom: CGFloat = 1
     @State private var committedZoom: CGFloat = 1
@@ -68,6 +71,7 @@ struct ZoomableVideo: View {
         VStack(spacing: 0) {
             GeometryReader { geo in
                 PlayerLayerView(player: player)
+                    .overlay { if let pose { PoseOverlay(player: player, frames: pose) } }
                     .scaleEffect(zoom)
                     .offset(x: pan.width, y: pan.height)
                     .clipped()
@@ -267,5 +271,35 @@ struct ZoomableVideo: View {
         observer = nil
         observed?.pause()
         observed = nil
+    }
+}
+
+/// Draws `PoseTrack` lines over the picture, following the player's clock
+/// every display frame (the 0.1 s time observer is too coarse for a swing).
+private struct PoseOverlay: View {
+    let player: AVPlayer
+    let frames: [PoseTrack.Frame]
+
+    var body: some View {
+        // The lines change at 15 fps; 30 is plenty and keeps ProMotion from idling at 120.
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+            Canvas { ctx, size in
+                guard let item = player.currentItem,
+                      let frame = PoseTrack.frame(at: player.currentTime().seconds, in: frames) else { return }
+                // Where the aspect-fit picture sits inside the view.
+                let video = item.presentationSize
+                guard video.width > 0, video.height > 0 else { return }
+                let rect = AVMakeRect(aspectRatio: video, insideRect: CGRect(origin: .zero, size: size))
+                var path = Path()
+                for (a, b) in frame.bones {
+                    path.move(to: CGPoint(x: rect.minX + a.x * rect.width, y: rect.minY + a.y * rect.height))
+                    path.addLine(to: CGPoint(x: rect.minX + b.x * rect.width, y: rect.minY + b.y * rect.height))
+                }
+                ctx.stroke(path, with: .color(Theme.accent),
+                           style: StrokeStyle(lineWidth: max(2, rect.height / 200), lineCap: .round))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

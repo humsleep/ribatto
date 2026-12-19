@@ -24,6 +24,7 @@ ios/Ribatto/
                            옛 세션은 `reaction`이 cheer 비율을 같은 눈금으로 환산해 폴백. 분류기가 못 돌면 감지 결과 그대로
                            기준값은 sample.mov 한 녹화(박수·볼머신·실내 없음)로 잡았다 — 그런 녹화가 생기면 다시 잴 것
     SmartCrop.swift        세로 크롭용 관심영역 추적 — 모션 기반(사람 인식 아님). 설계 이유는 파일 주석 참고
+    PoseTrack.swift        클립 플레이어 "자세"(Pro): 클립을 15fps로 훑어 카메라 가까운 선수(가장 큰 몸) 관절선만. 영상에 굽지 않음
     PlayerTracker.swift    특정 인물 추적 — Vision 시드 추적 + 재획득 + SmartCrop 모션 폴백. Session.targetPlayer 있을 때 사용
                            Keyframe.box(디스플레이 좌표)를 채워 ClipExporter의 재프레이밍 입력이 됨
     ClipExporter.swift     클립 컷 · 화면비 · 페이드 · 워터마크/캡션 번인

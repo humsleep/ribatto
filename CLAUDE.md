@@ -24,7 +24,7 @@ ios/Ribatto/
   Models.swift       Sport·Sensitivity·AspectSetting·Session·RallySegment·CaptionSettings
   L10n.swift         인앱 다국어 9종 (en 기본 / ko ja es pt de fr it zh-Hans)
   CaptionText.swift  캡션 토큰 → 클립별 문구 치환
-  Engine/            ★ 핵심 로직: AudioLoader · RallyDetector · SoundCheck · SmartCrop · PlayerTracker · ClipExporter ·
+  Engine/            ★ 핵심 로직: AudioLoader · RallyDetector · SoundCheck · SmartCrop · PlayerTracker · PoseTrack · ClipExporter ·
                      Stabilizer · ReelBuilder · FrameSequence · PersonDetector · HighlightMerger · VideoProbe
   Store/             SessionStore · ProPass · PurchaseManager · AdsManager · BackgroundWork · ShareInbox
   Views/             화면들 (Editor/ 등)

@@ -210,6 +210,10 @@ struct ClipPlayerSheet: View {
     @State private var previewProblem: String?
     /// The "may be several rallies" explanation, with the way to split.
     @State private var explainLong = false
+    /// Pose overlay (Pro): nil = off, empty while it is being worked out.
+    @State private var pose: [PoseTrack.Frame]?
+    @State private var poseProgress: Double?
+    @State private var poseTask: Task<Void, Never>?
 
     /// The clip has no file yet, so the sheet plays the rally from the
     /// original instead. Read from the snapshot on purpose: swapping the
@@ -223,11 +227,13 @@ struct ClipPlayerSheet: View {
     private enum Destination: Identifiable {
         case retarget
         case reel(ReelRequest)
+        case pro
 
         var id: String {
             switch self {
             case .retarget: return "retarget"
             case .reel(let r): return "reel-" + r.id.uuidString
+            case .pro: return "pro"
             }
         }
     }
@@ -271,6 +277,8 @@ struct ClipPlayerSheet: View {
         guard !deleting else { return }
         // A preview reloads through its `.task`, which is keyed on the range.
         guard !preview else { return }
+        // A trim or an edit rewrote the file: old pose times no longer match.
+        clearPose()
         player?.pause()
         player = AVPlayer(url: clip.url)
     }
@@ -341,6 +349,55 @@ struct ClipPlayerSheet: View {
         session?.clipTargets?[String(clip.index)] != nil
     }
 
+    /// Lines only once worked out; nothing while loading or off.
+    private var shownPose: [PoseTrack.Frame]? {
+        guard let pose, !pose.isEmpty else { return nil }
+        return pose
+    }
+
+    /// "Finding the pose… 40%", or why there is nothing to draw.
+    private var poseNote: String? {
+        if let poseProgress { return L.s("pose_loading", lang) + " \(Int(poseProgress * 100))%" }
+        if let pose, pose.isEmpty { return L.s("pose_none", lang) }
+        return nil
+    }
+
+    private var poseButton: some View {
+        Button(action: togglePose) {
+            HStack(spacing: 6) {
+                Label(L.s("pose_show", lang), systemImage: "figure.tennis")
+                    // Accent while on: a toggle that looks the same both ways.
+                    .foregroundStyle(pose != nil ? Theme.accent : .primary)
+                if !pass.isPro { ProBadge() }
+            }
+        }
+        .rcSecondary()
+        .fixedSize()
+        .accessibilityAddTraits(pose != nil ? .isSelected : [])
+    }
+
+    private func togglePose() {
+        guard pass.isPro else { destination = .pro; return }
+        if pose != nil { clearPose(); return }
+        pose = []
+        poseProgress = 0
+        let url = clip.url
+        poseTask = Task {
+            let frames = await PoseTrack.track(url: url) { p in if !Task.isCancelled { poseProgress = p } }
+            guard !Task.isCancelled else { return }
+            poseProgress = nil
+            pose = frames
+        }
+    }
+
+    /// Off, and forgotten: the lines are timed to the file they came from.
+    private func clearPose() {
+        poseTask?.cancel()
+        poseTask = nil
+        pose = nil
+        poseProgress = nil
+    }
+
     /// Star, re-point and delete under one ⋯: four glyphs across the bar left
     /// no room for the title and read as four equal actions.
     private var moreMenu: some View {
@@ -352,7 +409,7 @@ struct ClipPlayerSheet: View {
             }
             // Works on the clip file, which a preview does not have yet.
             if canRetarget && !preview {
-                Button { destination = .retarget } label: {
+                Button { clearPose(); destination = .retarget } label: {
                     Label(L.s("target_clip", lang),
                           systemImage: hasOwnTarget ? "person.crop.circle.badge.checkmark"
                                                     : "person.crop.circle")
@@ -403,6 +460,8 @@ struct ClipPlayerSheet: View {
         // then dismissed player and sheet together, silently dropping the trim
         // the user was in the middle of.
         .allowsLandscape(!OutputFrame(orientation).isPortrait && destination == nil && editor == nil)
+        // On the Group: on either variant, rotating would switch the lines off.
+        .onDisappear { clearPose() }
         // On the Group, not the two layouts: rotating swaps them, and a task
         // on either would be cancelled and restarted by the turn.
         .task(id: preview ? "\(live.start)-\(live.end)" : "") {
@@ -414,7 +473,7 @@ struct ClipPlayerSheet: View {
     private var landscapePlayer: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            if let player { ZoomableVideo(player: player) }
+            if let player { ZoomableVideo(player: player, pose: shownPose) }
             else if preview { previewPlaceholder.frame(maxHeight: .infinity) }
             Button { dismiss() } label: {
                 Image(systemName: "xmark")
@@ -444,12 +503,12 @@ struct ClipPlayerSheet: View {
                         // own ratio fills the phone, and the player's own pan
                         // gesture then swallows the drag that would scroll to
                         // the controls underneath it.
-                        ZoomableVideo(player: player)
+                        ZoomableVideo(player: player, pose: shownPose)
                             .aspectRatio(OutputFrame(orientation).aspectRatio,
                                          contentMode: .fit)
                             .frame(maxHeight: 300)
                     } else {
-                        ZoomableVideo(player: player)
+                        ZoomableVideo(player: player, pose: shownPose)
                     }
                 } else if preview {
                     previewPlaceholder
@@ -498,16 +557,30 @@ struct ClipPlayerSheet: View {
                 // Speed, length and split, under a word: the unlabeled trim
                 // icon in the toolbar was the only way in and nobody found it.
                 if !preview {
-                    // Four tools by name, each opening the sheet on its own card:
-                    // one grey "Edit" button hid colour and sound in the ⋯ menu.
-                    Button { editor = EditorRequest(focus: nil) } label: {
-                        Label(L.s("clip_edit", lang), systemImage: "slider.horizontal.3")
-                            .frame(maxWidth: .infinity)
+                    // Pose sits beside Edit, not on a row of its own: the
+                    // sheet already has two full-width buttons.
+                    HStack(spacing: 8) {
+                        // Four tools by name, each opening the sheet on its own card:
+                        // one grey "Edit" button hid colour and sound in the ⋯ menu.
+                        Button { editor = EditorRequest(focus: nil) } label: {
+                            Label(L.s("clip_edit", lang), systemImage: "slider.horizontal.3")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .rcSecondary()
+                        .accessibilityValue(edited ? L.s("edit_on", lang) : "")
+                        poseButton
                     }
-                    .rcSecondary()
-                    .accessibilityValue(edited ? L.s("edit_on", lang) : "")
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
+                    if let note = poseNote {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 8)
+                    }
                 }
 
                 // one rally is the most common thing to post, so the route to a
@@ -633,6 +706,8 @@ struct ClipPlayerSheet: View {
                     if let session { TargetPlayerSheet(session: session, clip: current) }
                 case .reel(let request):
                     ReelSheet(request: request)
+                case .pro:
+                    ProPassView()
                 }
             }
         }
