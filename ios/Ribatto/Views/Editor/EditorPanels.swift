@@ -397,6 +397,7 @@ struct EditorPanel: View {
             adjust("adj_contrast", "circle.lefthalf.filled", \.look.contrast)
             adjust("adj_saturation", "drop", \.look.saturation)
             adjust("adj_warmth", "thermometer.medium", \.look.warmth)
+            level
             HStack(spacing: 8) {
                 Button { binding(\.look.flip).wrappedValue.toggle() } label: {
                     Label(L.s("adj_flip", lang), systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
@@ -405,10 +406,11 @@ struct EditorPanel: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(m.draft.look.flip ? .isSelected : [])
-                if m.draft.look.adjusted {
+                if m.draft.look.adjusted || m.draft.look.tilt != 0 {
                     Button {
                         m.draft.look.brightness = 0; m.draft.look.contrast = 0
                         m.draft.look.saturation = 0; m.draft.look.warmth = 0
+                        m.draft.look.tilt = 0
                         m.checkpoint()
                     } label: {
                         Text(L.s("reset", lang)).font(.subheadline.weight(.semibold)).chip(active: false)
@@ -423,6 +425,39 @@ struct EditorPanel: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    /// Straighten, −10…10°, snapping to level with a tick as it lands there.
+    private var level: some View {
+        let tilt = m.draft.look.tilt
+        let set: (Double) -> Void = { v in
+            let snapped = abs(v) < 0.3 ? 0 : (v * 10).rounded() / 10
+            if snapped == 0 && m.draft.look.tilt != 0 { UISelectionFeedbackGenerator().selectionChanged() }
+            m.draft.look.tilt = snapped
+        }
+        return HStack(spacing: 10) {
+            Image(systemName: "level").foregroundStyle(Theme.secondaryText).frame(width: 22)
+                .accessibilityHidden(true)
+            Slider(value: Binding(get: { tilt }, set: set), in: -10...10) { editing in
+                m.leveling = editing
+                if !editing { m.checkpoint() }
+            }
+            .tint(tilt != 0 ? Theme.accent : .white)
+            .accessibilityLabel(L.s("adj_level", lang))
+            .accessibilityValue(String(format: "%+.1f°", tilt))
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: set(min(10, tilt + 0.5)); m.checkpoint()
+                case .decrement: set(max(-10, tilt - 0.5)); m.checkpoint()
+                @unknown default: break
+                }
+            }
+            Text(String(format: "%+.1f°", tilt))
+                .font(.caption.monospacedDigit()).foregroundStyle(Theme.secondaryText)
+                .frame(width: 44, alignment: .trailing)
+                .accessibilityHidden(true)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     /// One manual adjustment, −1…1 around the preset.
@@ -626,6 +661,10 @@ struct EditorPanel: View {
             frameRow(OutputFrame.landscape.rawValue, "YouTube", "16:9", "rectangle")
             Text(L.s("frame_clip_note", lang)).font(.caption).foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
+            // A wide match in a tall frame sits small over blur until framed.
+            if m.blurFill {
+                addButton(L.s("ed_frame_compose", lang), "crop") { m.startFraming() }
+            }
         }
     }
 
@@ -657,6 +696,20 @@ struct EditorPanel: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// Jumps to the previous or next zoom key: the diamonds are small to hit.
+    private func keyStep(after: Bool) -> some View {
+        let k = m.neighbourKey(after: after)
+        return Button { if let k { m.goToKey(k) } } label: {
+            Image(systemName: after ? "chevron.right" : "chevron.left")
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 50)
+                .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .foregroundStyle(k == nil ? Theme.tertiaryText : Theme.primaryText)
+        .disabled(k == nil)
+        .accessibilityLabel(L.s(after ? "ed_key_next" : "ed_key_prev", lang))
+    }
+
     private var zoomPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L.s("ed_zoom_hint", lang)).font(.caption).foregroundStyle(Theme.secondaryText)
@@ -665,20 +718,32 @@ struct EditorPanel: View {
                 Image(systemName: "minus.magnifyingglass").foregroundStyle(Theme.secondaryText)
                 // The slider sets the key at the playhead, making one if needed:
                 // the same thing a pinch on the preview does, for VoiceOver.
-                Slider(value: Binding(get: { m.zoomNow },
-                                      set: { v in let i = m.keyAtPlayhead(); m.draft.zoomKeys[i].zoom = v }),
-                       in: 1...3) { editing in if !editing { m.checkpoint() } }
+                Slider(value: Binding(get: { min(m.zoomNow, m.maxZoom) },
+                                      set: { v in let i = m.keyAtPlayhead(); m.draft.zoomKeys[i].zoom = m.snappedZoom(v) }),
+                       in: 1...m.maxZoom) { editing in if !editing { m.checkpoint() } }
                     .tint(.white)
                     .accessibilityLabel(L.s("edit_zoom", lang))
                     .accessibilityValue(String(format: "%.1f×", m.zoomNow))
                 Image(systemName: "plus.magnifyingglass").foregroundStyle(Theme.secondaryText)
             }
             HStack(spacing: 10) {
-                addButton(L.s("zoom_add", lang), "plus") {
-                    m.pause()
-                    _ = m.keyAtPlayhead()
-                    m.checkpoint()
+                keyStep(after: false)
+                // Filled when the playhead is on a key, like Edits and CapCut.
+                if m.keyAtTime != nil {
+                    Label(L.s("ed_key_here", lang), systemImage: "diamond.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityElement(children: .combine)
+                } else {
+                    addButton(L.s("zoom_add", lang), "diamond") {
+                        m.pause()
+                        _ = m.keyAtPlayhead()
+                        m.checkpoint()
+                    }
                 }
+                keyStep(after: true)
                 if m.selectedKey != nil {
                     Button(role: .destructive) { m.deleteSelection() } label: {
                         Image(systemName: "trash").frame(width: 50, height: 50)

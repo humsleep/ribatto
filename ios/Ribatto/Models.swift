@@ -468,10 +468,12 @@ struct ClipEdit: Codable, Equatable {
     var warmth: Double = 0
     /// Mirrored left to right.
     var flip: Bool = false
+    /// Straightening, in degrees (−10…10, positive turns the picture clockwise).
+    var tilt: Double = 0
 
     var adjusted: Bool { brightness != 0 || contrast != 0 || saturation != 0 || warmth != 0 }
     /// Whether the frame needs a pass of its own for the look.
-    var changesPicture: Bool { filter != .original || adjusted || flip }
+    var changesPicture: Bool { filter != .original || adjusted || flip || tilt != 0 }
 
     init() {}
 
@@ -486,6 +488,7 @@ struct ClipEdit: Codable, Equatable {
         saturation = (try? c.decodeIfPresent(Double.self, forKey: .saturation)) ?? 0
         warmth = (try? c.decodeIfPresent(Double.self, forKey: .warmth)) ?? 0
         flip = (try? c.decodeIfPresent(Bool.self, forKey: .flip)) ?? false
+        tilt = (try? c.decodeIfPresent(Double.self, forKey: .tilt)) ?? 0
     }
 }
 

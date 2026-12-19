@@ -285,10 +285,14 @@ enum ClipExporter {
         let windowWidth = out.width / scale          // visible source width, in display points
         let windowHeight = out.height / scale
 
+        /// How much wider than the output the free portrait strip is rendered:
+        /// above 1 only when the user's zoom keys push in, so their crop is cut
+        /// from the source's detail instead of from the 1080-wide strip.
+        var bandScale: CGFloat = 1
         /// Maps a window of the source (display points, top-left origin) onto
         /// the whole output frame. The window's aspect must match the output's.
         func transform(window: CGRect) -> CGAffineTransform {
-            let s = out.width / window.width
+            let s = out.width * bandScale / window.width
             return t.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
                 .concatenating(CGAffineTransform(scaleX: s, y: s))
                 .concatenating(CGAffineTransform(translationX: -window.minX * s,
@@ -322,7 +326,15 @@ enum ClipExporter {
         let fitHeight = (out.width * dh / dw / 2).rounded(.down) * 2
         let blurFill = OutputFrame(orientation).isPortrait && !smartCrop && canPan
             && fitHeight < out.height - 2
-        let fitSize = CGSize(width: out.width, height: fitHeight)
+        let deepest = CGFloat(segment.zoomKeys?.map(\.zoom).max() ?? 1)
+        if blurFill, deepest > 1.01 {
+            // Even pixels, and the scale taken back from them so the strip and
+            // its transform agree exactly.
+            let wide = (out.width * min(deepest, max(1, dw / out.width)) / 2).rounded(.down) * 2
+            bandScale = max(1, wide / out.width)
+        }
+        let fitSize = CGSize(width: out.width * bandScale,
+                             height: (fitHeight * bandScale / 2).rounded(.down) * 2)
         // The free frame also follows the play, gently: on its own the full
         // width put the players a few pixels tall. The same motion analysis
         // smart crop uses (sparse seeks, about a second a rally — no second
@@ -480,17 +492,21 @@ enum ClipExporter {
         let range = CMTimeRange(start: segStart,
                                 duration: CMTime(seconds: dur, preferredTimescale: 600))
         let overlay = overlayImage(for: out, watermark: !pro, caption: caption)
+        // A wide strip is filled, zoomed and graded per frame in `move`, which
+        // knows the time; the plain fill keeps the one-off `compose`.
+        let cutsFromSource = blurFill && bandScale > 1
         var compose: Compose?
-        if blurFill {
-            let size = out
+        // Straightened first, so the fill and the blurred bands are level too.
+        if blurFill && !cutsFromSource {
+            let size = out, tilt = edit.tilt
             compose = edit.backdrop == .black
-                ? { image in ClipExporter.blackFilled(image, out: size) }
-                : { image in ClipExporter.blurFilled(image, out: size) }
+                ? { image in ClipExporter.blackFilled(straightened(image, tilt), out: size) }
+                : { image in ClipExporter.blurFilled(straightened(image, tilt), out: size) }
         }
         // Graded after the fill, under the watermark and caption.
-        if edit.changesPicture {
+        if edit.changesPicture && !cutsFromSource {
             let filled = compose, look = edit
-            compose = { image in ClipExporter.looked(filled?(image) ?? image, look) }
+            compose = { image in ClipExporter.looked(filled?(image) ?? straightened(image, look.tilt), look) }
         }
         // A reel's opening title, over the first seconds only.
         var timed: Timed?
@@ -540,7 +556,19 @@ enum ClipExporter {
         }
         // Keyframed zoom moves the picture only: watermark and text stay put.
         var move: Moved?
-        if let keys = segment.zoomKeys, !keys.isEmpty {
+        if cutsFromSource, let keys = segment.zoomKeys {
+            let size = out, look = edit
+            move = { image, t in
+                var k = ZoomKey.at(src(t), in: keys)
+                // The grade's mirror runs after the zoom here, so the key is
+                // mirrored to frame the spot the user framed.
+                if look.flip, let x = k?.x { k?.x = 1 - x }
+                let level = straightened(image, look.tilt)
+                let filled = look.backdrop == .black ? blackFilled(level, out: size, zoom: k)
+                                                     : blurFilled(level, out: size, zoom: k)
+                return look.changesPicture ? looked(filled, look) : filled
+            }
+        } else if let keys = segment.zoomKeys, !keys.isEmpty {
             move = { image, t in ZoomKey.at(src(t), in: keys).map { zoomed(image, $0) } ?? image }
         }
         do {
@@ -885,6 +913,23 @@ enum ClipExporter {
         }
     }
 
+    /// The frame turned by `degrees` about its centre (positive = clockwise)
+    /// and pushed in just enough that no corner goes empty, like Photos'
+    /// straighten. Before the fill, in the encoder and the editor's preview.
+    static func straightened(_ image: CIImage, _ degrees: Double) -> CIImage {
+        let r = image.extent
+        guard abs(degrees) > 0.01, r.width > 0, r.height > 0, !r.isInfinite else { return image }
+        let a = CGFloat(abs(degrees)) * .pi / 180
+        // Smallest scale whose turned frame still covers the whole rectangle.
+        let s = cos(a) + max(r.width / r.height, r.height / r.width) * sin(a)
+        let t = CGAffineTransform(translationX: -r.midX, y: -r.midY)
+            .concatenating(CGAffineTransform(rotationAngle: -CGFloat(degrees) * .pi / 180))
+            .concatenating(CGAffineTransform(scaleX: s, y: s))
+            .concatenating(CGAffineTransform(translationX: r.midX, y: r.midY))
+        // Clamped so the resampled edge stays opaque.
+        return image.clampedToExtent().transformed(by: t).cropped(to: r)
+    }
+
     /// The whole look: the preset, the manual adjustments on top of it, and
     /// the mirror. Shared by the encoder and the editor's preview.
     static func looked(_ image: CIImage, _ e: ClipEdit) -> CIImage {
@@ -914,13 +959,21 @@ enum ClipExporter {
     }
 
     /// `blurFilled`'s layout over plain black.
-    static func blackFilled(_ frame: CIImage, out: CGSize) -> CIImage {
-        let fit = frame.extent
-        let centred = frame.transformed(by: CGAffineTransform(
-            translationX: -fit.minX + (out.width - fit.width) / 2,
-            y: -fit.minY + (out.height - fit.height) / 2))
-        return centred.composited(over: CIImage(color: .black)
-            .cropped(to: CGRect(origin: .zero, size: out)))
+    static func blackFilled(_ frame: CIImage, out: CGSize, zoom k: ZoomKey? = nil) -> CIImage {
+        let bounds = CGRect(origin: .zero, size: out)
+        let centred = frame.transformed(by: stripToOutput(frame.extent, out: out)
+            .concatenating(zoomTransform(bounds, k)))
+        return centred.composited(over: CIImage(color: .black).cropped(to: bounds)).cropped(to: bounds)
+    }
+
+    /// Places the free portrait strip across the middle of the output. The
+    /// strip may be wider than the output — rendered at the source's detail
+    /// for a deep zoom — and is scaled down to the output's width here.
+    static func stripToOutput(_ strip: CGRect, out: CGSize) -> CGAffineTransform {
+        let s = out.width / max(strip.width, 1)
+        return CGAffineTransform(translationX: -strip.minX, y: -strip.minY)
+            .concatenating(CGAffineTransform(scaleX: s, y: s))
+            .concatenating(CGAffineTransform(translationX: 0, y: (out.height - strip.height * s) / 2))
     }
 
     // MARK: - Blur fill
@@ -935,15 +988,31 @@ enum ClipExporter {
     /// inside the frame so no edge goes empty, scaled back up to fill it.
     static func zoomed(_ image: CIImage, _ k: ZoomKey) -> CIImage {
         let r = image.extent
-        guard k.zoom > 1.001, r.width > 0, r.height > 0, r.width.isFinite else { return image }
-        let z = CGFloat(min(k.zoom, 4)), w = r.width / z, h = r.height / z
+        guard zoomWindow(r, k) != nil else { return image }
+        return image.clampedToExtent().transformed(by: zoomTransform(r, k)).cropped(to: r)
+    }
+
+    /// Deepest zoom a key may ask for. A wide match in a 9:16 frame needs
+    /// about 3.2× just to fill it, and twice that to pick out a player.
+    static let maxKeyZoom = 6.5
+
+    /// The part of `r` a key keeps in view, kept inside `r` so no edge goes
+    /// empty; nil when the key does not push in.
+    static func zoomWindow(_ r: CGRect, _ k: ZoomKey?) -> CGRect? {
+        guard let k, k.zoom > 1.001, r.width > 0, r.height > 0, r.width.isFinite else { return nil }
+        let z = CGFloat(min(k.zoom, maxKeyZoom)), w = r.width / z, h = r.height / z
         let wx = min(max(r.minX + CGFloat(k.x) * r.width - w / 2, r.minX), r.maxX - w)
         let wy = min(max(r.minY + (1 - CGFloat(k.y)) * r.height - h / 2, r.minY), r.maxY - h)
-        return image.clampedToExtent()
-            .transformed(by: CGAffineTransform(translationX: -wx, y: -wy)
-                .concatenating(CGAffineTransform(scaleX: z, y: z))
-                .concatenating(CGAffineTransform(translationX: r.minX, y: r.minY)))
-            .cropped(to: r)
+        return CGRect(x: wx, y: wy, width: w, height: h)
+    }
+
+    /// Scales a key's window of `r` back up to fill `r`; identity without one.
+    static func zoomTransform(_ r: CGRect, _ k: ZoomKey?) -> CGAffineTransform {
+        guard let w = zoomWindow(r, k) else { return .identity }
+        let z = r.width / w.width
+        return CGAffineTransform(translationX: -w.minX, y: -w.minY)
+            .concatenating(CGAffineTransform(scaleX: z, y: z))
+            .concatenating(CGAffineTransform(translationX: r.minX, y: r.minY))
     }
 
     /// The free portrait frame: `frame` (the source at the output's width)
@@ -952,18 +1021,27 @@ enum ClipExporter {
     /// The blur runs at a quarter of the output size and is scaled back up.
     /// At full size a radius-30 Gaussian is the most expensive thing in the
     /// frame, and a blur this heavy has no detail for the extra pixels to show.
-    static func blurFilled(_ frame: CIImage, out: CGSize) -> CIImage {
-        let fit = frame.extent
-        guard fit.width > 0, fit.height > 0 else { return frame }
+    ///
+    /// With a zoom key the push-in is applied to each layer rather than to the
+    /// finished frame, so a `frame` wider than the output (the source's detail)
+    /// is sampled once at the zoomed size — the same picture as
+    /// `zoomed(blurFilled(frame), k)`, without enlarging a 1080-wide strip.
+    static func blurFilled(_ frame: CIImage, out: CGSize, zoom k: ZoomKey? = nil) -> CIImage {
+        let src = frame.extent
+        guard src.width > 0, src.height > 0 else { return frame }
         let bounds = CGRect(origin: .zero, size: out)
-        let fill = out.height / fit.height
+        let place = stripToOutput(src, out: out)
+        let fitHeight = src.height * out.width / src.width
+        let fill = out.height / fitHeight
+        let zoom = zoomTransform(bounds, k)
         let down: CGFloat = 0.25
         // Same look at 720 and 1080 across: the radius follows the frame.
         let radius = 30 * (out.width / 720) * down
         let dim = CGFloat(0.75)
         let background = frame
-            .transformed(by: CGAffineTransform(translationX: -fit.minX, y: -fit.minY))
-            .transformed(by: CGAffineTransform(scaleX: fill * down, y: fill * down))
+            .transformed(by: CGAffineTransform(translationX: -src.minX, y: -src.minY))
+            .transformed(by: CGAffineTransform(scaleX: fill * down * out.width / src.width,
+                                               y: fill * down * out.width / src.width))
             // Clamped first, or the blur pulls transparent black in from
             // outside the frame and every edge of the fill turns dark.
             .clampedToExtent()
@@ -974,17 +1052,20 @@ enum ClipExporter {
                 "inputBVector": CIVector(x: 0, y: 0, z: dim, w: 0),
             ])
             .transformed(by: CGAffineTransform(scaleX: 1 / down, y: 1 / down))
-            .transformed(by: CGAffineTransform(translationX: -(fit.width * fill - out.width) / 2,
+            .transformed(by: CGAffineTransform(translationX: -(out.width * fill - out.width) / 2,
                                                y: 0))
             .cropped(to: bounds)
-        let foreground = frame.transformed(by: CGAffineTransform(
-            translationX: -fit.minX + (out.width - fit.width) / 2,
-            y: -fit.minY + (out.height - fit.height) / 2))
+            .transformed(by: zoom)
+            .cropped(to: bounds)
+        let foreground = frame.transformed(by: place.concatenating(zoom))
         // Feathered into the blur instead of laid on top: a hard line above and
         // below the picture read as two images stacked, not one frame.
-        let band = CGRect(x: 0, y: (out.height - fit.height) / 2,
-                          width: out.width, height: fit.height)
-        let feather = min(band.height * 0.08, 24 * (out.width / 720))
+        let band = CGRect(x: 0, y: (out.height - fitHeight) / 2, width: out.width, height: fitHeight)
+        // No wider than the blur still in view: zoomed to fill, a full feather
+        // would fade the top and bottom of the picture into blur.
+        let view = zoomWindow(bounds, k) ?? bounds
+        let shown = max(0, view.maxY - band.maxY, band.minY - view.minY)
+        let feather = min(band.height * 0.08, 24 * (out.width / 720), shown)
         func ramp(from: CGFloat, to: CGFloat) -> CIImage {
             CIFilter(name: "CILinearGradient", parameters: [
                 "inputPoint0": CIVector(x: 0, y: from),
@@ -993,13 +1074,15 @@ enum ClipExporter {
                 "inputColor1": CIColor.white,
             ])!.outputImage!
         }
-        let mask = ramp(from: band.maxY, to: band.maxY - feather)
-            .cropped(to: CGRect(x: 0, y: band.maxY - feather, width: out.width, height: feather))
-            .composited(over: ramp(from: band.minY, to: band.minY + feather)
-                .cropped(to: CGRect(x: 0, y: band.minY, width: out.width, height: feather)))
-            .composited(over: CIImage(color: .white)
-                .cropped(to: band.insetBy(dx: 0, dy: feather)))
-            .composited(over: CIImage(color: .black).cropped(to: bounds))
+        var mask = CIImage(color: .white).cropped(to: band.insetBy(dx: 0, dy: feather))
+        if feather >= 0.5 {
+            mask = ramp(from: band.maxY, to: band.maxY - feather)
+                .cropped(to: CGRect(x: 0, y: band.maxY - feather, width: out.width, height: feather))
+                .composited(over: ramp(from: band.minY, to: band.minY + feather)
+                    .cropped(to: CGRect(x: 0, y: band.minY, width: out.width, height: feather)))
+                .composited(over: mask)
+        }
+        mask = mask.composited(over: CIImage(color: .black).cropped(to: bounds)).transformed(by: zoom)
         return foreground.applyingFilter("CIBlendWithMask", parameters: [
             kCIInputBackgroundImageKey: background,
             kCIInputMaskImageKey: mask,
@@ -1688,7 +1771,7 @@ enum ClipExporter {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return }
         let natural = try await track.load(.naturalSize)
         // Composed, the output is the full frame, not the fitted strip.
-        let size = compose != nil ? (out ?? natural) : natural
+        let size = compose != nil || move != nil ? (out ?? natural) : natural
         let overlay = overlayImage(for: size, watermark: watermark, caption: caption)
         guard overlay != nil || compose != nil || move != nil || timed != nil else { return }
 

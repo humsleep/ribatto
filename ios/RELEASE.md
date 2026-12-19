@@ -38,7 +38,7 @@
 
 ## 2. 개인정보 처리방침 페이지 — ✅ 완료 (2026-09-22 공용 사이트로 이전)
 
-방침·안내는 앱 공용 사이트 저장소 [humsleep/apps](https://github.com/humsleep/apps)(로컬 `~/workspace/apps`)의
+방침·안내는 앱 공용 사이트 저장소 [humsleep/apps](https://github.com/humsleep/apps)(로컬 `/Volumes/PortableSSD/workspace/apps`)의
 `ribatto/` 폴더가 원본이다. 고칠 때는 그 저장소에서 고치고 시행일을 바꾼다. 절차는 그 저장소의 `ADD_APP.md`.
 
 | App Store Connect 칸 | 주소 |

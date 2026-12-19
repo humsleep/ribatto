@@ -19,6 +19,7 @@ struct EditorPreview: View {
             let box = fitted(in: geo.size)
             ZStack {
                 PlayerLayer(player: m.player)
+                if m.leveling { levelGrid }
                 if let wm = m.watermarkImage {
                     Image(decorative: wm, scale: 1).resizable().allowsHitTesting(false)
                 }
@@ -241,7 +242,7 @@ struct EditorPreview: View {
                 let i = keyIndex()
                 let base = keyBase ?? m.draft.zoomKeys[i]
                 keyBase = base
-                m.draft.zoomKeys[i].zoom = min(max(base.zoom * v.magnification, 1), 3)
+                m.draft.zoomKeys[i].zoom = m.snappedZoom(min(max(base.zoom * v.magnification, 1), m.maxZoom))
             }
             .onEnded { _ in keyBase = nil; m.checkpoint() }
     }
@@ -253,6 +254,22 @@ struct EditorPreview: View {
     }
 
     /// Typical bands, not measured per app: top 14%, bottom 25%, right 13%.
+    /// Thirds, to line the court up against while straightening.
+    private var levelGrid: some View {
+        GeometryReader { g in
+            Path { p in
+                for i in 1...2 {
+                    let x = g.size.width * CGFloat(i) / 3, y = g.size.height * CGFloat(i) / 3
+                    p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: g.size.height))
+                    p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: g.size.width, y: y))
+                }
+            }
+            .stroke(.white.opacity(0.5), lineWidth: 0.5)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private var safeZone: some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height

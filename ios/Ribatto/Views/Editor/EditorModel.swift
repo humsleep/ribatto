@@ -122,6 +122,8 @@ final class EditorModel: ObservableObject {
     @Published var tool: EditorTool?
     @Published var selection: EditorSelection?
     @Published var pxPerSec: CGFloat = 60
+    /// The straighten slider is being dragged: the preview shows a grid.
+    @Published var leveling = false
     @Published private(set) var undoStack: [EditDraft] = []
     @Published private(set) var redoStack: [EditDraft] = []
     @Published private(set) var thumbs: [CGImage?] = []
@@ -245,10 +247,8 @@ final class EditorModel: ObservableObject {
         let p = params
         if let comp = try? await AVMutableVideoComposition.videoComposition(with: asset, applyingCIFiltersWithHandler: { req in
             let s = p.snapshot
-            var image = EditorModel.outputFrame(req.sourceImage, out: s.out, blur: s.blur, look: s.look)
-            if let k = ZoomKey.at(req.compositionTime.seconds, in: s.keys) {
-                image = ClipExporter.zoomed(image, k)
-            }
+            let image = EditorModel.outputFrame(req.sourceImage, out: s.out, blur: s.blur, look: s.look,
+                                                zoom: ZoomKey.at(req.compositionTime.seconds, in: s.keys))
             req.finish(with: image, context: nil)
         }) {
             comp.renderSize = outSize
@@ -278,24 +278,34 @@ final class EditorModel: ObservableObject {
         madeFiles = []
     }
 
-    /// Same order as the encoder: shape the frame, fill, grade. Zoom follows.
+    /// Same steps as the encoder. The free portrait frame is cut from the
+    /// source at the zoom's own detail (`blurFilled(zoom:)`); other shapes are
+    /// cropped, graded, then zoomed.
     nonisolated static func outputFrame(_ source: CIImage, out: CGSize, blur: Bool,
-                                        look: ClipEdit) -> CIImage {
+                                        look: ClipEdit, zoom k: ZoomKey? = nil) -> CIImage {
         let r = source.extent
         guard r.width > 0, r.height > 0 else { return source }
         var image = source.transformed(by: CGAffineTransform(translationX: -r.minX, y: -r.minY))
         if blur {
-            let s = out.width / r.width
-            let fit = image.transformed(by: CGAffineTransform(scaleX: s, y: s))
-            image = look.backdrop == .black ? ClipExporter.blackFilled(fit, out: out)
-                                            : ClipExporter.blurFilled(fit, out: out)
-        } else {
-            let s = max(out.width / r.width, out.height / r.height)
-            image = image.transformed(by: CGAffineTransform(scaleX: s, y: s))
-                .transformed(by: CGAffineTransform(translationX: -(r.width * s - out.width) / 2,
-                                                   y: -(r.height * s - out.height) / 2))
+            // As wide as the zoom needs, up to the source's own width.
+            let wide = out.width * max(1, min(CGFloat(k?.zoom ?? 1), r.width / out.width))
+            let s = wide / r.width
+            let strip = ClipExporter.straightened(image.transformed(by: CGAffineTransform(scaleX: s, y: s)),
+                                                  look.tilt)
+            var key = k
+            // The grade mirrors after the zoom, so mirror the key to match.
+            if look.flip, let x = key?.x { key?.x = 1 - x }
+            image = look.backdrop == .black ? ClipExporter.blackFilled(strip, out: out, zoom: key)
+                                            : ClipExporter.blurFilled(strip, out: out, zoom: key)
+            return ClipExporter.looked(image, look)
         }
-        return ClipExporter.looked(image.cropped(to: CGRect(origin: .zero, size: out)), look)
+        let s = max(out.width / r.width, out.height / r.height)
+        image = image.transformed(by: CGAffineTransform(scaleX: s, y: s))
+            .transformed(by: CGAffineTransform(translationX: -(r.width * s - out.width) / 2,
+                                               y: -(r.height * s - out.height) / 2))
+        image = ClipExporter.straightened(image.cropped(to: CGRect(origin: .zero, size: out)), look.tilt)
+        image = ClipExporter.looked(image, look)
+        return k.map { ClipExporter.zoomed(image, $0) } ?? image
     }
 
     /// Plays the source the way the clip's clock says: each stretch at its
@@ -585,6 +595,49 @@ final class EditorModel: ObservableObject {
 
     /// The framing showing at the playhead, for the badge and the panel.
     var zoomNow: Double { ZoomKey.at(time, in: draft.zoomKeys)?.zoom ?? 1 }
+
+    /// The zoom at which a wide match fills the free portrait frame, edge to
+    /// edge; 1 when the picture already fills. 1% over, so the strip's
+    /// rounded-down height never leaves a hairline of blur.
+    var fillZoom: Double { blurFill ? Double(sourceAspect / frame.aspectRatio) * 1.01 : 1 }
+    var maxZoom: Double { min(ClipExporter.maxKeyZoom, max(3, fillZoom * 2)) }
+
+    /// Pinch and slider settle on "fills the frame" when close, with a tick.
+    func snappedZoom(_ z: Double) -> Double {
+        let fill = fillZoom
+        guard fill > 1.05 else { snappedToFill = false; return z }
+        let near = abs(z - fill) < fill * 0.04
+        if near && !snappedToFill { UISelectionFeedbackGenerator().selectionChanged() }
+        snappedToFill = near
+        return near ? fill : z
+    }
+    private var snappedToFill = false
+
+    /// The playhead sits on a key: the panel shows it as set.
+    var keyAtTime: Int? { draft.zoomKeys.firstIndex { abs($0.time - time) < 0.1 } }
+
+    /// The nearest key before or after the playhead, for stepping between them.
+    func neighbourKey(after: Bool) -> ZoomKey? {
+        after ? draft.zoomKeys.filter { $0.time > time + 0.1 }.min { $0.time < $1.time }
+              : draft.zoomKeys.filter { $0.time < time - 0.1 }.max { $0.time < $1.time }
+    }
+
+    func goToKey(_ k: ZoomKey) {
+        pause()
+        selection = .key(k.id)
+        scrub(to: k.time, exact: true)
+    }
+
+    /// From the shape tool: frame the shot by hand. A clip with no zoom yet
+    /// starts filled, which is what a 9:16 crop of a wide match means.
+    func startFraming() {
+        pause()
+        tool = .zoom
+        guard draft.zoomKeys.isEmpty, fillZoom > 1.05 else { return }
+        let i = keyAtPlayhead()
+        draft.zoomKeys[i].zoom = fillZoom
+        checkpoint()
+    }
 
     // MARK: - Effects
 
