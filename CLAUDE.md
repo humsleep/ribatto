@@ -26,8 +26,9 @@ ios/Ribatto/
   CaptionText.swift  캡션 토큰 → 클립별 문구 치환
   Engine/            ★ 핵심 로직: AudioLoader · RallyDetector · SoundCheck · SmartCrop · PlayerTracker · ClipExporter ·
                      Stabilizer · ReelBuilder · FrameSequence · PersonDetector · HighlightMerger · VideoProbe
-  Store/             SessionStore · ProPass · PurchaseManager · AdsManager · BackgroundWork
+  Store/             SessionStore · ProPass · PurchaseManager · AdsManager · BackgroundWork · ShareInbox
   Views/             화면들 (Editor/ 등)
+ios/RibattoShare/    공유 확장 (사진·파일 앱 공유 시트 → Inbox). 앱과 App Group group.com.ribatto.app 공유
 ios/Eval/            감지 평가 (docs/claude/eval.md)
 ios/Tools/           스크린샷·검증 도구
 marketing/           스토어 스크린샷·문구·아이콘 (docs/claude/marketing.md)

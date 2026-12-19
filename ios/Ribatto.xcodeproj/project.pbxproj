@@ -10,16 +10,47 @@
 		AA0000000000000000000102 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000101 /* GoogleMobileAds */; };
 		AA0000000000000000000112 /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000111 /* Pow */; };
 		AA0000000000000000000132 /* PryntTrimmerView in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000131 /* PryntTrimmerView */; };
+		AA0000000000000000000201 /* RibattoShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000210 /* RibattoShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AA0000000000000000000250 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000260;
+			remoteInfo = RibattoShare;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AA0000000000000000000230 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA0000000000000000000201 /* RibattoShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		AA0000000000000000000010 /* Ribatto.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ribatto.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000210 /* RibattoShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RibattoShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AA0000000000000000000020 /* Ribatto */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Ribatto;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000220 /* RibattoShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RibattoShare;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -35,6 +66,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000271 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -42,6 +80,7 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000020 /* Ribatto */,
+				AA0000000000000000000220 /* RibattoShare */,
 				AA0000000000000000000041 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -50,6 +89,7 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000010 /* Ribatto.app */,
+				AA0000000000000000000210 /* RibattoShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -64,10 +104,12 @@
 				AA0000000000000000000070 /* Sources */,
 				AA0000000000000000000030 /* Frameworks */,
 				AA0000000000000000000080 /* Resources */,
+				AA0000000000000000000230 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA0000000000000000000240 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000020 /* Ribatto */,
@@ -82,6 +124,26 @@
 			productReference = AA0000000000000000000010 /* Ribatto.app */;
 			productType = "com.apple.product-type.application";
 		};
+		AA0000000000000000000260 /* RibattoShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000280 /* Build configuration list for PBXNativeTarget "RibattoShare" */;
+			buildPhases = (
+				AA0000000000000000000270 /* Sources */,
+				AA0000000000000000000271 /* Frameworks */,
+				AA0000000000000000000272 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000220 /* RibattoShare */,
+			);
+			name = RibattoShare;
+			productName = RibattoShare;
+			productReference = AA0000000000000000000210 /* RibattoShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -93,6 +155,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					AA0000000000000000000050 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					AA0000000000000000000260 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -119,12 +184,20 @@
 			projectRoot = "";
 			targets = (
 				AA0000000000000000000050 /* Ribatto */,
+				AA0000000000000000000260 /* RibattoShare */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		AA0000000000000000000080 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000272 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -141,13 +214,30 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000270 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AA0000000000000000000240 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000260 /* RibattoShare */;
+			targetProxy = AA0000000000000000000250 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AA0000000000000000000090 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CURRENT_PROJECT_VERSION = 37;
+				MARKETING_VERSION = 2.2.1;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ENABLE_MODULES = YES;
@@ -180,6 +270,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				CURRENT_PROJECT_VERSION = 37;
+				MARKETING_VERSION = 2.2.1;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ENABLE_MODULES = YES;
@@ -207,8 +299,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Ribatto.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 37;
 				DEVELOPMENT_TEAM = 68BP5NY48R;
 				ENABLE_PREVIEWS = YES;
 				GAD_APPLICATION_ID = "ca-app-pub-3940256099942544~1458002511";
@@ -228,7 +320,6 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.2.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -246,8 +337,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Ribatto.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 37;
 				DEVELOPMENT_TEAM = 68BP5NY48R;
 				ENABLE_PREVIEWS = YES;
 				GAD_APPLICATION_ID = "ca-app-pub-4073994600346533~7436936571";
@@ -267,13 +358,60 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.2.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.ribatto.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		AA0000000000000000000281 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = RibattoShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 68BP5NY48R;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "RibattoShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Ribatto;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.ribatto.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AA0000000000000000000282 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = RibattoShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 68BP5NY48R;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "RibattoShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Ribatto;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.ribatto.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -297,6 +435,15 @@
 			buildConfigurations = (
 				AA0000000000000000000092 /* Debug */,
 				AA0000000000000000000093 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000000000000000000280 /* Build configuration list for PBXNativeTarget "RibattoShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000281 /* Debug */,
+				AA0000000000000000000282 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

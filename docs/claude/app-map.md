@@ -103,6 +103,8 @@ ios/Ribatto/
                            근거: 사용자가 직접 요청한 것은 "죽은 시간 뺀 전체 경기"였고 SNS 릴스 요청은 찾지 못했다(메모리 growth-diagnosis)
     VideoProbe.swift       메타데이터 + 포스터
   Store/
+    ShareInbox.swift       공유 확장(ios/RibattoShare)이 App Group `group.com.ribatto.app`의 Inbox/<uuid>/에 둔 영상 목록·보관함 원본 찾기
+                           (원래 파일 이름 + 길이 ±0.5초가 딱 하나일 때만 참조). 가져오기는 LibraryView.drainShared — docs/claude/features.md "공유 시트"
     SessionStore.swift     세션 영속화 + 처리 파이프라인 (process → render). 모든 상태의 소유자
                            클립이 이미 있으면 재렌더는 clips.staging에 만들고 전부 끝난 뒤에 바꿔치기한다(`swapInStaged`).
                            감지 결과도 그때 함께 기록된다 — 중간에 실패하면 옛 클립과 옛 랠리가 그대로 남는다

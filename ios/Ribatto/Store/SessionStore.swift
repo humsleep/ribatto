@@ -546,11 +546,14 @@ final class SessionStore: ObservableObject {
     ///   the caller — a multi-video import registers everything first so every
     ///   match shows up at once, then detects them one after another.
     @discardableResult
+    /// - Parameter network: false when a local copy is already in hand (share
+    ///   sheet): an original kept only in iCloud would be downloaded again
+    ///   and every later preview would need the network, so the copy wins.
     func importFromPhotos(identifier: String, fallback: URL?, name: String,
-                          detect: Bool = true) async -> UUID? {
+                          detect: Bool = true, network: Bool = true) async -> UUID? {
         let granted = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         let canReference = granted == .authorized || granted == .limited
-        if canReference, let asset = await Self.photoAsset(identifier) {
+        if canReference, let asset = await Self.photoAsset(identifier, network: network) {
             if let id = await register(name: name, assetIdentifier: identifier,
                                        asset: asset, localCopy: nil, detect: detect,
                                        rescue: false) {

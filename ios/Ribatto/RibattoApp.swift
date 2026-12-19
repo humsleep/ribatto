@@ -107,6 +107,7 @@ struct RibattoApp: App {
                 store.missingSourceMessage = L.s("source_missing", lang)
                 store.interruptedMessage = L.s("interrupted", lang)
                 store.placeLocale = L.locale(lang)
+                ShareInbox.writeLanguage(lang)
                 store.resolveMissingPlaceNames()
                 store.backfillCaptureDates()
                 #if DEBUG
@@ -126,6 +127,7 @@ struct RibattoApp: App {
                 store.missingSourceMessage = L.s("source_missing", l)
                 store.interruptedMessage = L.s("interrupted", l)
                 store.placeLocale = L.locale(l)
+                ShareInbox.writeLanguage(l)
             }
             // exports stop when iOS suspends the app, so hold the screen on
             // for as long as something is rendering
@@ -143,6 +145,8 @@ struct RibattoApp: App {
             // so retry there rather than waiting for a relaunch.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { PlayReminder.reschedule(store.sessions, lang: lang) }
+                // Shared from Photos while away: the import shows on the library tab.
+                if phase == .active, !ShareInbox.pending().isEmpty { tab = 0 }
                 guard phase == .active, onboarded, !showIntro else { return }
                 if store.hasFirstResult { adsGate = true }
                 guard adsGate else { return }

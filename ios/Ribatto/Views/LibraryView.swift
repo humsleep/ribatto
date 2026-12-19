@@ -25,6 +25,7 @@ struct LibraryView: View {
     @AppStorage("rc_lang") private var lang = "en"
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showSettings = false
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
@@ -48,8 +49,11 @@ struct LibraryView: View {
     @State private var path = NavigationPath()
     /// Sessions some finished reel was built from, for the card's "Reels ✓".
     @State private var reelSessions: Set<UUID> = []
+    /// A share-sheet import is running: the next foregrounding must not start a second.
+    @State private var drainingShared = false
 
-    enum ImportSource { case photos, files }
+    /// `shared`: videos the share extension left in the Inbox (ShareInbox).
+    enum ImportSource { case photos, files, shared }
 
     /// Text match on the sport and the date shown on the card, plus the
     /// sport chip — enough to find "that badminton match last week".
@@ -199,6 +203,12 @@ struct LibraryView: View {
             // Again on every return: a reel made or deleted elsewhere changes the ticks.
             .onAppear {
                 reelSessions = Set(store.reels().flatMap { $0.sources ?? [] }.map(\.sessionID))
+            }
+            // Shared from Photos while the app was away: cold launch (from
+            // the extension's notification) or coming back to the front.
+            .task { drainShared() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { drainShared() }
             }
             .sheet(isPresented: $showPro) { ProPassView() }
 #if DEBUG
@@ -464,6 +474,61 @@ struct LibraryView: View {
         case .files:
             showFileImporter = false
             Task { @MainActor in showFileImporter = true }
+        case .shared:
+            drainShared()
+        }
+    }
+
+    /// Imports what the share extension parked, the same way the picker does:
+    /// the library original when it can be found (no second copy of a 4K
+    /// match), else the shared copy itself.
+    private func drainShared() {
+        guard !drainingShared, !ShareInbox.pending().isEmpty else { return }
+        // Detection runs with the sport's profile, so it is asked first here too.
+        if store.lastSport == nil {
+            if !askSport {
+                pendingSource = .shared
+                askSport = true
+            }
+            return
+        }
+        drainingShared = true
+        importing = true
+        // Registering moves gigabytes and probes them; leaving the app right
+        // after opening it must not freeze that halfway (detection has its own).
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "share-import")
+        Task {
+            // The user just sent us a video: the moment the access ask makes sense.
+            _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            var ids: [UUID] = []
+            var failed = 0
+            // Again until empty: more can be shared while this runs. Capped so
+            // a folder that can't be removed doesn't loop forever.
+            for _ in 0..<5 {
+                let batch = ShareInbox.pending()
+                if batch.isEmpty { break }
+                for item in batch {
+                    let name = importName()
+                    let id: UUID?
+                    if let ident = await ShareInbox.libraryIdentifier(for: item.file) {
+                        // Deletes the copy once referenced; imports the copy if
+                        // referencing fails or the original is only in iCloud.
+                        id = await store.importFromPhotos(identifier: ident, fallback: item.file,
+                                                          name: name, detect: false, network: false)
+                    } else {
+                        id = await store.importVideo(from: item.file, name: name, detect: false)
+                    }
+                    // Whatever happened, the original is still in Photos or Files.
+                    try? FileManager.default.removeItem(at: item.dir)
+                    if let id { ids.append(id) } else { failed += 1 }
+                }
+            }
+            UIApplication.shared.endBackgroundTask(bg)
+            importing = false
+            drainingShared = false
+            if failed > 0 { importError = L.s("import_failed", lang) }
+            if ids.count == 1, let id = ids.first { path.append(id) }
+            await store.processQueued(ids)
         }
     }
 
