@@ -37,8 +37,9 @@ struct ReelsView: View {
                                 .font(.subheadline).foregroundStyle(Theme.secondaryText)
                                 .multilineTextAlignment(.center)
                             Button(action: openLibrary) {
-                                // It switches tabs; it does not import.
-                                Label(L.s("library", lang), systemImage: "rectangle.stack")
+                                // It switches tabs; it does not import. A verb: the bare
+                                // tab name "Matches" said nothing about what it does.
+                                Label(L.s("reels_empty_cta", lang), systemImage: "rectangle.stack")
                             }
                             .rcPrimary()
                             .padding(.top, 6)

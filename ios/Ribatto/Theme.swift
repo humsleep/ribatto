@@ -232,9 +232,9 @@ struct AdaptiveButtonRow<Content: View>: View {
 
 /// Marks a control that free users can see but not use yet.
 ///
-/// Tinted rather than filled: a solid accent capsule is what the primary
-/// buttons look like, so a badge drawn that way reads as something to press.
-/// Four of them sat on the session screen next to one real button.
+/// Solid volt with dark text, like the ball. The tinted version (volt text on a
+/// dark volt wash) read as olive — the look the owner rejected in 2026-10. Primary
+/// buttons are white now, so a volt capsule no longer looks like one.
 struct ProBadge: View {
     @AppStorage("rc_lang") private var lang = "en"
 
@@ -246,9 +246,8 @@ struct ProBadge: View {
             .tracking(0.5)
             .fixedSize()
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Theme.accent.opacity(0.18), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1))
-            .foregroundStyle(Theme.accent)
+            .background(Theme.accent, in: Capsule())
+            .foregroundStyle(Theme.onAccent)
     }
 }
 

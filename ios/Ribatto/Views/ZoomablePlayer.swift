@@ -188,9 +188,12 @@ struct ZoomableVideo: View {
                     playing.toggle()
                     playing ? player.play() : player.pause()
                 } label: {
+                    // The one control used every time: 44pt was easy to miss
+                    // between the two times.
                     Image(systemName: playing ? "pause.fill" : "play.fill")
-                        .font(.title3)
-                        .frame(width: 44, height: 34)
+                        .font(.title)
+                        .frame(width: 60, height: 48)
+                        .contentShape(Rectangle())
                 }
                 .foregroundStyle(Theme.primaryText)
                 if !marks.isEmpty { skipButton(1) }

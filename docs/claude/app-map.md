@@ -5,7 +5,7 @@ CLAUDE.md에서 옮김. 파일별 역할·설계 이유·실측 기록.
 
 ```
 ios/Ribatto/
-  RibattoApp.swift        진입점 · 온보딩 분기 · 3탭(라이브러리/릴스/시즌, 태그 0/1/2). "모든 클립" 탭은 2026-10-11, 도전 탭·하이라이트 피드는 2026-12-19 삭제(첫 실행에 빈 화면+배너, 하이라이트는 그 탭에서만 들어갔다)
+  RibattoApp.swift        진입점 · 온보딩 분기 · 4탭(경기/클립/릴스/기록, 태그 0/3/1/2). 탭은 최소 4개 — 3개는 빈 앱처럼 보인다(오너 2026-12-20). "모든 클립" 탭은 2026-10-11에 지웠다가 2026-12-20 `AllClipsView`로 다시(베스트순·정렬만, 필터·검색·다중선택 없음), 도전 탭·하이라이트 피드는 2026-12-19 삭제(첫 실행에 빈 화면+배너, 하이라이트는 그 탭에서만 들어갔다)
   Models.swift             Sport·Sensitivity·AspectSetting·Session·RallySegment·CaptionSettings
   L10n.swift               인앱 다국어 9종 (en 기본 / ko ja es pt de fr it zh-Hans) — 문자열은 9곳 모두 추가
                            s()는 없는 키를 영어로 폴백한다. 키 누락 검사는 세션 기록의 파서 스크립트 참고
@@ -122,7 +122,7 @@ ios/Ribatto/
                            렌더·릴스가 끝나면 `markInterstitialDue()`, 사용자가 결과를 보고 시트를 닫을 때 `showPendingInterstitial()`.
                            10분 만료·패스 시작 시 해제·다음 런루프에 세로일 때만(2026-10-11). 결과(클립·병합·릴스) 시트를 닫을 때만 띄운다 —
                            설정·캡션·패스 시트를 닫자마자 뜨면 AdMob이 말하는 "예상치 못한 전면광고"다(2026-10-12)
-                           배너는 하나(`banner`)를 세 탭이 나눠 쓴다. 슬롯은 `bannerLoaded`(광고가 **실제로 실림**) 뒤에만 열린다 —
+                           배너는 하나(`banner`)를 네 탭이 나눠 쓴다. 슬롯은 `bannerLoaded`(광고가 **실제로 실림**) 뒤에만 열린다 —
                            SDK 시작 시점에 높이를 예약하면 no-fill 동안 탭 바 밑에 빈 띠가 남는다(2026-09-23 TestFlight에서 확인)
                            `.adBanner()`는 각 탭의 **NavigationStack 안쪽** 루트 VStack에 단다(+ 푸시되는 SessionDetailView에도).
                            NavigationStack 바깥이나 TabView에 달면 안쪽 스크롤뷰까지 인셋이 닿지 않아 광고가 목록 마지막

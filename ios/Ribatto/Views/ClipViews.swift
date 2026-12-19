@@ -366,15 +366,19 @@ struct ClipPlayerSheet: View {
 
     private var poseButton: some View {
         Button(action: togglePose) {
-            HStack(spacing: 6) {
-                Label(L.s("pose_show", lang), systemImage: "figure.tennis")
-                    // Accent while on: a toggle that looks the same both ways.
-                    .foregroundStyle(pose != nil ? Theme.accent : .primary)
-                if !pass.isPro { ProBadge() }
-            }
+            toolLabel(L.s("pose_show", lang), "figure.tennis")
+                // Accent while on: a toggle that looks the same both ways.
+                .foregroundStyle(pose != nil ? Theme.accent : .primary)
+                .frame(maxWidth: .infinity)
         }
         .rcSecondary()
-        .fixedSize()
+        // On the corner, not inline: inline it took a third of a 375pt
+        // button and cut the German word to "Hal…".
+        .overlay(alignment: .topTrailing) {
+            if !pass.isPro { ProBadge().offset(x: 2, y: -8).accessibilityHidden(true) }
+        }
+        // Read as one button, as when the badge sat inside the label.
+        .accessibilityValue(pass.isPro ? "" : L.s("pro", lang))
         .accessibilityAddTraits(pose != nil ? .isSelected : [])
     }
 
@@ -400,6 +404,28 @@ struct ClipPlayerSheet: View {
         poseProgress = nil
     }
 
+    /// Side by side with another clip. Free, and in the row under the video:
+    /// inside the ⋯ menu nobody found it.
+    private var compareButton: some View {
+        Button { player?.pause(); clearPose(); destination = .compare } label: {
+            toolLabel(L.s("compare_title", lang), "rectangle.split.1x2")
+                .frame(maxWidth: .infinity)
+        }
+        .rcSecondary()
+        // The longer phrase as a hint: Voice Control matches the visible word.
+        .accessibilityHint(L.s("compare_with", lang))
+    }
+
+    /// Icon and word when both fit a third of the row, the word alone when
+    /// not: "Compare" beside a PRO badge on a 375pt phone clipped to "C…".
+    private func toolLabel(_ title: String, _ icon: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Label(title, systemImage: icon).lineLimit(1).fixedSize()
+            // One smaller size for all three, so they don't each shrink differently.
+            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+        }
+    }
+
     /// Star, re-point and delete under one ⋯: four glyphs across the bar left
     /// no room for the title and read as four equal actions.
     private var moreMenu: some View {
@@ -421,12 +447,6 @@ struct ClipPlayerSheet: View {
                         Label(L.s("target_clip_reset", lang),
                               systemImage: "arrow.uturn.backward")
                     }
-                }
-            }
-            // Plays the clip file, which a preview does not have yet.
-            if !preview {
-                Button { player?.pause(); clearPose(); destination = .compare } label: {
-                    Label(L.s("compare_with", lang), systemImage: "rectangle.split.1x2")
                 }
             }
             Divider()
@@ -567,15 +587,20 @@ struct ClipPlayerSheet: View {
                 if !preview {
                     // Pose sits beside Edit, not on a row of its own: the
                     // sheet already has two full-width buttons.
-                    HStack(spacing: 8) {
+                    // Edit, compare, pose. Stacked at accessibility sizes, where
+                    // three across leaves each a letter or two.
+                    let tools = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                    tools {
                         // Four tools by name, each opening the sheet on its own card:
                         // one grey "Edit" button hid colour and sound in the ⋯ menu.
                         Button { editor = EditorRequest(focus: nil) } label: {
-                            Label(L.s("clip_edit", lang), systemImage: "slider.horizontal.3")
+                            toolLabel(L.s("clip_edit", lang), "slider.horizontal.3")
                                 .frame(maxWidth: .infinity)
                         }
                         .rcSecondary()
                         .accessibilityValue(edited ? L.s("edit_on", lang) : "")
+                        compareButton
                         poseButton
                     }
                     .padding(.horizontal, 16)

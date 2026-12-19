@@ -46,6 +46,14 @@ struct RibattoApp: App {
                                 Label(L.s("library", lang), systemImage: "rectangle.stack")
                             }
                             .tag(0)
+                        // Tag 3, not 1: the others' tags are used by `tab = 0`
+                        // callers and need not follow screen order.
+                        AllClipsView()
+                            .tint(Theme.primaryText)
+                            .tabItem {
+                                Label(L.s("clips_title", lang), systemImage: "film.stack")
+                            }
+                            .tag(3)
                         // The reels the user built sit between the matches and
                         // the numbers: they are what the app is for.
                         ReelsView(openLibrary: { tab = 0 })

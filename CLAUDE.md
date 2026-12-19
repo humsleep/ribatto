@@ -20,7 +20,7 @@
 
 ```
 ios/Ribatto/
-  RibattoApp.swift   진입점 · 온보딩 분기 · 3탭(라이브러리/릴스/시즌)
+  RibattoApp.swift   진입점 · 온보딩 분기 · 4탭(경기/클립/릴스/기록) — **탭은 최소 4개 유지**(오너, 2026-12-20)
   Models.swift       Sport·Sensitivity·AspectSetting·Session·RallySegment·CaptionSettings
   L10n.swift         인앱 다국어 9종 (en 기본 / ko ja es pt de fr it zh-Hans)
   CaptionText.swift  캡션 토큰 → 클립별 문구 치환

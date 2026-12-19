@@ -14,6 +14,8 @@ struct SeasonStats {
     var monthMatches = 0
     var monthRallies = 0
     var monthSeconds = 0.0
+    /// The newest match counted, for "nothing this month · last 15 Nov".
+    var lastPlayed: Date?
     /// Courts played at, most visited first.
     var places: [(name: String, visits: Int, rallies: Int)] = []
     /// Rallies per month, oldest first, always 6 entries.
@@ -94,12 +96,26 @@ struct StatsView: View {
         let s = stats
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                card {
-                    sectionHeader(L.s("this_month", lang))
-                    HStack(spacing: 22) {
-                        big(String(s.monthMatches), L.s("matches", lang))
-                        big(String(s.monthRallies), L.s("rallies", lang))
-                        big(fmtDur(s.monthSeconds), L.s("total", lang))
+                if s.monthMatches > 0 {
+                    card {
+                        sectionHeader(L.s("this_month", lang))
+                        HStack(spacing: 22) {
+                            big(String(s.monthMatches), L.s("matches", lang))
+                            big(String(s.monthRallies), L.s("rallies", lang))
+                            big(fmtDur(s.monthSeconds), L.s("total", lang))
+                        }
+                    }
+                } else {
+                    // Three zeros were the first thing the tab said every new
+                    // month. The records, which do not reset, lead instead.
+                    recordsCard(s)
+                    card {
+                        Text(L.s("this_month", lang) + " · " + L.s("month_none", lang)
+                             + (s.lastPlayed.map { " · " + String(format: L.s("last_match_fmt", lang),
+                                                                  L.dateOnly($0, lang)) } ?? ""))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
@@ -110,32 +126,7 @@ struct StatsView: View {
                     activityChart(s)
                 }
 
-                if let l = s.longest {
-                    card {
-                        sectionHeader(L.s("records", lang))
-                        // A record you can watch: it opens the match and
-                        // plays that rally.
-                        NavigationLink(value: LongestRally(session: l.session,
-                                                           number: l.number)) {
-                            HStack(spacing: 6) {
-                                record("flame.fill", L.s("rec_longest", lang),
-                                       fmtLen(l.seconds, lang),
-                                       L.dateOnly(l.date, lang))
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.secondaryText)
-                                    .dynamicTypeSize(...DynamicTypeSize.large)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint(L.s("rec_play_hint", lang))
-                        if let b = s.busiest {
-                            record("chart.bar.fill", L.s("rec_busiest", lang),
-                                   String(b.rallies), L.dateOnly(b.date, lang))
-                        }
-                    }
-                }
+                if s.monthMatches > 0 { recordsCard(s) }
 
                 if !s.places.isEmpty {
                     card {
@@ -168,6 +159,37 @@ struct StatsView: View {
         }
     }
 
+    /// Longest rally and busiest match: they never reset, so on a new month
+    /// with nothing played yet they lead the tab.
+    @ViewBuilder private func recordsCard(_ s: SeasonStats) -> some View {
+        if let l = s.longest {
+            card {
+                sectionHeader(L.s("records", lang))
+                // A record you can watch: it opens the match and
+                // plays that rally.
+                NavigationLink(value: LongestRally(session: l.session,
+                                                   number: l.number)) {
+                    HStack(spacing: 6) {
+                        record("flame.fill", L.s("rec_longest", lang),
+                               fmtLen(l.seconds, lang),
+                               L.dateOnly(l.date, lang))
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .dynamicTypeSize(...DynamicTypeSize.large)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L.s("rec_play_hint", lang))
+                if let b = s.busiest {
+                    record("chart.bar.fill", L.s("rec_busiest", lang),
+                           String(b.rallies), L.dateOnly(b.date, lang))
+                }
+            }
+        }
+    }
+
     // MARK: - Pieces
 
     /// Six-month rally count, the fitness-app "am I playing enough?" glance.
@@ -179,8 +201,9 @@ struct StatsView: View {
                 y: .value("rallies", entry.rallies)
             )
             // Data, not a control: court, with the current month at full strength.
-            // surfaceHigh on the card was 1.28:1 and the past months vanished.
-            .foregroundStyle(entry.month == current ? Theme.court : Theme.court.opacity(0.35))
+            // surfaceHigh on the card was 1.28:1 and the past months vanished;
+            // 0.35 was still 2.2:1. 0.55 is 3.6:1, over the 3:1 for graphics.
+            .foregroundStyle(entry.month == current ? Theme.court : Theme.court.opacity(0.55))
             .cornerRadius(5)
             .annotation(position: .top, spacing: 4) {
                 if entry.rallies > 0 {
@@ -568,6 +591,7 @@ extension StatsView {
             let segs = session.segments ?? []
             guard !segs.isEmpty else { continue }
             s.matches += 1
+            s.lastPlayed = max(s.lastPlayed ?? session.playedAt, session.playedAt)
             s.rallies += segs.count
             let secs = segs.reduce(0) { $0 + $1.duration }
             s.totalSeconds += secs

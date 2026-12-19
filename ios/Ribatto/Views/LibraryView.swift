@@ -93,6 +93,12 @@ struct LibraryView: View {
                     }
                     .font(.subheadline.bold())
                 } else {
+                    // The way to Pro sits with the other header actions: on its
+                    // own line under the title it was a 19pt chip that pulled
+                    // the eye from the title. Not before the first result: an
+                    // offer for a watermark-free copy of something the user has
+                    // not seen yet only stands in the way.
+                    if pass.isPro || store.hasFirstResult { entitlementPill }
                     // A toolbar collapses a Label to its icon; in the content
                     // it would spell out "Import video" and push the title out.
                     importButton
@@ -104,17 +110,6 @@ struct LibraryView: View {
                     .font(.title3)
                     .accessibilityLabel(L.s("settings", lang))
                 }
-            }
-            // The pass is the only way to Pro, so it keeps its own line.
-            // Not before the first result: an offer for a watermark-free copy of
-            // something the user has not seen yet only stands in the way.
-            if pass.isPro || store.hasFirstResult {
-                HStack(spacing: 10) {
-                    entitlementPill
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
             }
             Group {
                 if store.sessions.isEmpty && !importing {
@@ -623,16 +618,20 @@ struct LibraryView: View {
                     .background(Theme.surfaceHigh, in: Capsule())
                     .foregroundStyle(.primary)
             } else {
-                // Outlined like ProBadge: a solid volt capsule is a primary button.
-                Label(L.s("pass_get", lang), systemImage: "play.rectangle.fill")
-                    .font(.caption2.bold())
+                // Solid volt like ProBadge. No play glyph: it read as "watch an
+                // ad" while the words said Pro.
+                Text(L.s("pro", lang).uppercased())
+                    .font(.footnote.weight(.heavy))
+                    .tracking(0.5)
                     .fixedSize()
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Theme.accent.opacity(0.18), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1))
-                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.accent, in: Capsule())
+                    .foregroundStyle(Theme.onAccent)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        // The capsule stays small; the touch area is the 44pt the HIG asks for.
+        .frame(minWidth: 44, minHeight: 44)
         // Plain gestures rather than a Button: a Button consumes the touch on
         // press, so the debug long press never got a chance to fire.
         .contentShape(Capsule())
@@ -679,13 +678,18 @@ struct SessionCard: View {
         // The frame size is the floor; at large text the tile grows and the
         // poster, drawn behind, fills whatever height the text needs.
         ZStack(alignment: .bottomLeading) {
-            Color.clear.aspectRatio(16 / 8.5, contentMode: .fit)
+            // 16:7, a fifth lower than the old 16:8.5: two and a half matches
+            // per screen was too few for a library.
+            Color.clear.aspectRatio(16 / 7, contentMode: .fit)
             // Bottom 55%, at least 55% black under the text: white on a bright
             // court is unreadable otherwise.
             LinearGradient(stops: [.init(color: .clear, location: 0.45),
                                    .init(color: .black.opacity(0.55), location: 0.7),
                                    .init(color: .black.opacity(0.8), location: 1)],
                            startPoint: .top, endPoint: .bottom)
+            // The count takes its own width beside the text: as an overlay a
+            // long court name ran underneath it.
+            HStack(alignment: .bottom, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L.dateTime(session.playedAt, lang))
                     .font(.headline)
@@ -705,12 +709,24 @@ struct SessionCard: View {
                     .lineLimit(2)
             }
             .font(.footnote.monospacedDigit())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            rallyCount
+            }
             .foregroundStyle(.white)
             .padding(12)
         }
         .frame(maxWidth: .infinity)
-        .background { poster }
-        .overlay(alignment: .topTrailing) { sportTag }
+        .background {
+            poster
+                // Nothing found reads as a result, not a failure, at full colour.
+                .saturation(foundNothing ? 0 : 1)
+                .opacity(foundNothing ? 0.6 : 1)
+        }
+        // Only when the library mixes sports: on every card of a tennis-only
+        // library it said nothing.
+        .overlay(alignment: .topTrailing) {
+            if store.sessions.contains(where: { $0.sport != session.sport }) { sportTag }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 16))
         // The poster overflows its frame (scaledToFill); taps and the
         // long-press lift stop at the tile.
@@ -728,6 +744,26 @@ struct SessionCard: View {
         .overlay(RoundedRectangle(cornerRadius: 16)
             .strokeBorder(Theme.accent, lineWidth: selected == true ? 3 : 0))
         .opacity(selected == false ? 0.55 : 1)
+    }
+
+    /// Not while it is being detected again: then it is waiting, not empty.
+    private var foundNothing: Bool {
+        session.segments?.isEmpty == true && store.progress[session.id] == nil
+    }
+
+    /// The number the card is about, in the app's heavy compressed digits.
+    @ViewBuilder private var rallyCount: some View {
+        if store.progress[session.id] == nil, let n = session.segments?.count, n > 0 {
+            VStack(alignment: .trailing, spacing: -2) {
+                Text("\(n)")
+                    .font(.system(size: 34, weight: .heavy).width(.compressed).monospacedDigit())
+                Text(L.s(n == 1 ? "rally_word_one" : "rallies", lang))
+                    .font(.caption.weight(.semibold))
+            }
+            .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .accessibilityHidden(true)   // the meta line already says it
+        }
     }
 
     @ViewBuilder private var poster: some View {
@@ -754,8 +790,13 @@ struct SessionCard: View {
     @ViewBuilder private var metaLine: some View {
         if let stage = store.progress[session.id] {
             StageLabel(stage: stage, color: .white)
+        } else if foundNothing {
+            // Said on the card: the match screen has the hint and Detect again.
+            Label(L.s("lib_no_rallies", lang), systemImage: "exclamationmark.circle")
         } else if let segs = session.segments {
-            Text(meta(segs))
+            // The count is the big number at the right; VoiceOver hears it here.
+            Text(meta(segs, count: false))
+                .accessibilityLabel(meta(segs, count: true))
         } else {
             Text(L.s("not_detected", lang))
         }
@@ -763,9 +804,9 @@ struct SessionCard: View {
 
     /// "9 rallies · Longest 0:42 · Reels ✓". Rallies rather than clips: they
     /// survive "free up clip files", the clips do not.
-    private func meta(_ segs: [RallySegment]) -> String {
-        var parts = [String(format: L.s(segs.count == 1 ? "rallies_one" : "rallies_n", lang),
-                            segs.count)]
+    private func meta(_ segs: [RallySegment], count: Bool) -> String {
+        var parts = count ? [String(format: L.s(segs.count == 1 ? "rallies_one" : "rallies_n", lang),
+                                    segs.count)] : []
         // A minute-plus span is several rallies stuck together, not a long one.
         let real = segs.filter { !$0.looksMerged }
         if let longest = (real.isEmpty ? segs : real).map(\.duration).max() {

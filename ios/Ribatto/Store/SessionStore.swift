@@ -337,9 +337,8 @@ final class SessionStore: ObservableObject {
         for (i, seg) in segments.enumerated() {
             let cid = String(format: "clip_%02d", i + 1)
             // Qualified by session: "clip_01" repeats in every session, and the
-            // All Clips tab keys its multi-select on this across all of them —
-            // selecting one match's first rally selected every match's first
-            // rally, and Delete removed them all.
+            // All Clips tab's grid and player sheet key on this across all of
+            // them (its old multi-select once deleted every match's first rally).
             let gid = s.id.uuidString + "/" + cid
             let url = cdir.appendingPathComponent("\(cid).mp4")
             let thumb = cdir.appendingPathComponent("\(cid).jpg")

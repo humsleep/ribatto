@@ -26,6 +26,10 @@ struct ProPassView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     header
+                    // What Pro is, before what it costs: under the plans and the
+                    // ad card it sat below the fold and the header's one grey
+                    // sentence was all most people read.
+                    features
                     if purchases.owned {
                         owned
                     } else {
@@ -35,7 +39,6 @@ struct ProPassView: View {
                         if typeSize.isAccessibilitySize { buyBlock }
                         adBlock
                     }
-                    features
                 }
                 .padding(20)
             }
@@ -76,15 +79,13 @@ struct ProPassView: View {
 
     private var header: some View {
         VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(RadialGradient(colors: [Color.white.opacity(0.18), .clear],
-                                         center: .center, startRadius: 4, endRadius: 60))
-                    .frame(width: 120, height: 120)
-                Image(systemName: "sparkles.rectangle.stack.fill")
-                    .font(.system(size: 40, weight: .medium))
-                    .foregroundStyle(Theme.primaryText)
-            }
+            // The app's own mark, not a glowing stock symbol.
+            Image("AppLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityHidden(true)
             Text(L.s("paywall_title", lang))
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
@@ -95,10 +96,6 @@ struct ProPassView: View {
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Theme.surfaceHigh, in: Capsule())
             }
-            Text(L.s("pro_sub", lang))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
             // What the free tier is, so the list below reads as a difference
             // rather than a brochure.
             Text(L.s("paywall_free_ads", lang))
@@ -163,12 +160,14 @@ struct ProPassView: View {
                             Text(String(format: L.s("plan_save_fmt", lang), save))
                                 .font(.caption2.weight(.heavy))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Theme.accent.opacity(0.18), in: Capsule())
-                                .foregroundStyle(Theme.accent)
+                                .background(Theme.accent, in: Capsule())
+                                .foregroundStyle(Theme.onAccent)
                                 .fixedSize()
                         }
                     }
-                    Text(price).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    // What you pay, as bright as the plan's name.
+                    Text(price).font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.primaryText)
                 }
                 Spacer(minLength: 0)
             }
@@ -206,7 +205,7 @@ struct ProPassView: View {
             } label: {
                 HStack(spacing: 8) {
                     if purchases.busy { ProgressView().tint(Theme.onPrimary) }
-                    Text(L.s("pro_buy", lang)).font(.headline)
+                    Text(buyTitle).font(.headline).monospacedDigit()
                 }
                 .frame(maxWidth: .infinity, minHeight: 52)
             }
@@ -226,6 +225,19 @@ struct ProPassView: View {
         }
     }
 
+    /// "Start Pro · $19.99 / year": the button says what it buys. "Continue"
+    /// left the price to a card the eye had already moved past.
+    private var buyTitle: String {
+        guard let p = purchases.product(selected) else { return L.s("pro_buy", lang) }
+        let price: String
+        switch p.id {
+        case PurchaseManager.monthly: price = String(format: L.s("plan_month_fmt", lang), p.displayPrice)
+        case PurchaseManager.yearly: price = String(format: L.s("plan_year_fmt", lang), p.displayPrice)
+        default: price = String(format: L.s("plan_once_fmt", lang), p.displayPrice)
+        }
+        return String(format: L.s("pro_buy_fmt", lang), price)
+    }
+
     private var owned: some View {
         VStack(spacing: 12) {
             Label(L.s("pro_owned", lang), systemImage: "checkmark.seal.fill")
@@ -240,7 +252,7 @@ struct ProPassView: View {
     }
 
     private var features: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             row("rectangle.badge.minus", L.s("feat_noads", lang), L.s("feat_noads_d", lang))
             row("4k.tv", L.s("feat_quality", lang), L.s("feat_quality_d", lang))
             row("drop.degreesign.slash", L.s("feat_nowm", lang), L.s("feat_nowm_d", lang))
@@ -250,25 +262,28 @@ struct ProPassView: View {
                 L.s("feat_target", lang), L.s("feat_target_d", lang))
             row("photo.on.rectangle.angled", L.s("feat_saveall", lang), L.s("feat_saveall_d", lang))
             row("arrow.triangle.merge", L.s("merge", lang), L.s("feat_merge_d", lang))
+            row("figure.tennis", L.s("feat_pose", lang), L.s("feat_pose_d", lang))
         }
         .padding(16)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func row(_ icon: String, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 13) {
+        // A title per line, read at a glance above the plans; the longer
+        // sentence stays for VoiceOver.
+        HStack(alignment: .firstTextBaseline, spacing: 13) {
             // Decoration, not a control, so it is not drawn in the accent.
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 26)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.bold())
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
+            Text(title).font(.subheadline.bold())
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(detail)
     }
 
     // MARK: Ad pass
