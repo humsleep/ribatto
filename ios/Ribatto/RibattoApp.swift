@@ -113,6 +113,7 @@ struct RibattoApp: App {
                 #if DEBUG
                 TimeMap.selfCheck()
                 PoseTrack.selfCheck()
+                ComparePlayer.selfCheck()
                 AutoCaptions.selfCheck()
                 if CommandLine.arguments.contains("-diagRender") {
                     await store.runDiagnostics()

@@ -276,7 +276,7 @@ struct ZoomableVideo: View {
 
 /// Draws `PoseTrack` lines over the picture, following the player's clock
 /// every display frame (the 0.1 s time observer is too coarse for a swing).
-private struct PoseOverlay: View {
+struct PoseOverlay: View {
     let player: AVPlayer
     let frames: [PoseTrack.Frame]
 

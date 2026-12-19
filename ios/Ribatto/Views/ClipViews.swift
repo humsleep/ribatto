@@ -228,12 +228,14 @@ struct ClipPlayerSheet: View {
         case retarget
         case reel(ReelRequest)
         case pro
+        case compare
 
         var id: String {
             switch self {
             case .retarget: return "retarget"
             case .reel(let r): return "reel-" + r.id.uuidString
             case .pro: return "pro"
+            case .compare: return "compare"
             }
         }
     }
@@ -419,6 +421,12 @@ struct ClipPlayerSheet: View {
                         Label(L.s("target_clip_reset", lang),
                               systemImage: "arrow.uturn.backward")
                     }
+                }
+            }
+            // Plays the clip file, which a preview does not have yet.
+            if !preview {
+                Button { player?.pause(); clearPose(); destination = .compare } label: {
+                    Label(L.s("compare_with", lang), systemImage: "rectangle.split.1x2")
                 }
             }
             Divider()
@@ -708,6 +716,8 @@ struct ClipPlayerSheet: View {
                     ReelSheet(request: request)
                 case .pro:
                     ProPassView()
+                case .compare:
+                    CompareSheet(first: current)
                 }
             }
         }

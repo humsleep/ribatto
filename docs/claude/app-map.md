@@ -24,7 +24,7 @@ ios/Ribatto/
                            옛 세션은 `reaction`이 cheer 비율을 같은 눈금으로 환산해 폴백. 분류기가 못 돌면 감지 결과 그대로
                            기준값은 sample.mov 한 녹화(박수·볼머신·실내 없음)로 잡았다 — 그런 녹화가 생기면 다시 잴 것
     SmartCrop.swift        세로 크롭용 관심영역 추적 — 모션 기반(사람 인식 아님). 설계 이유는 파일 주석 참고
-    PoseTrack.swift        클립 플레이어 "자세"(Pro): 클립을 15fps로 훑어 카메라 가까운 선수(가장 큰 몸) 관절선만. 영상에 굽지 않음
+    PoseTrack.swift        클립 플레이어·비교 화면 "자세"(Pro): 클립을 15fps로 훑어 카메라 가까운 선수(가장 큰 몸) 관절선만. 영상에 굽지 않음
     PlayerTracker.swift    특정 인물 추적 — Vision 시드 추적 + 재획득 + SmartCrop 모션 폴백. Session.targetPlayer 있을 때 사용
                            Keyframe.box(디스플레이 좌표)를 채워 ClipExporter의 재프레이밍 입력이 됨
     ClipExporter.swift     클립 컷 · 화면비 · 페이드 · 워터마크/캡션 번인
@@ -163,7 +163,7 @@ ios/Ribatto/
                            인코더와 메모리를 다툰다(-11819 계열). iCloud 원본도 끌어오지 않는다)
                            ReelSheet(편집 패널의 랠리 행 버튼이 클립 편집기(TrimSheet)를 연다 — 닫으면 바뀐 게 있을 때 릴스를 다시 만든다. 색감 카드는 없앴다(클립에서 정한다).
                            열자마자 만들고 결과 화면에 착지: 인스타·저장·공유·편집. 버튼 경로는 30초 예산·랠리당 15초 상한·
-                           최고 랠리 먼저·hook. 다시 만들기는 성공한 뒤에만 이 시트가 만든 이전 릴스를 지운다) · ClipViews
+                           최고 랠리 먼저·hook. 다시 만들기는 성공한 뒤에만 이 시트가 만든 이전 릴스를 지운다) · ClipViews · CompareSheet(클립 ⋯ → 다른 클립과 나란히, 함께 재생·타구 맞추기)
                            TrimSheet = 클립 편집기(2026-10-30, Instagram Edits 구성, 전체 화면 `fullScreenCover`). Views/Editor/:
                            EditorModel(초안 `EditDraft` + 되돌리기 50단계, 제스처가 **끝날 때** `checkpoint`) · EditorPreview(출력 모양 그대로:
                            컴포지션 핸들러가 블러/검정 채움→`graded`→`zoomed`, 워터마크·자막은 `ClipExporter.captionImage/watermarkImage` 픽셀을 겹침,
