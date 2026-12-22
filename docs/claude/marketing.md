@@ -24,6 +24,7 @@ swift Tools/make_screenshots.swift <캡처폴더> <출력폴더>   # ios/ 에서
 편집기 캡처는 test_import 세션 #1(가로, "MATCH POINT" 자막·줌 키를 meta.json에 직접 넣음)을 17초/21초에 세워 찍었다. 릴스 화면은 재생 중 프레임(영어 훅이 안 보이게).
 데모 데이터: 샘플(`~/Downloads/IMG_0939.MOV`)을 앱 Documents/seed에 하드링크(`ln`, 복사 비용 없음)하고 Debug 빌드를 `-seedDemo`로 띄우면 가져와 감지한다.
 언어는 `-rc_lang <code>` 실행 인자로 바꾸고, 코트 이름은 meta.json `placeName`을 언어별로 고쳐 찍었다.
+2026-12-21(2.3): `screenshots-v3` 세트를 7장 그대로 다시 만들었다 — 3번 세션 화면 재촬영(타구 수는 앱에 실제로 있어 그대로), 4번에 AI 경기 요약(`s8_recap.png`), 슬로모션 프레임(`s5_moments`)은 뺐다. 시뮬레이터에는 온디바이스 모델이 없어서 Mac에서 같은 모델로 그 경기를 돌려 나온 문장을 Debug 전용 실행 인자 `-rc_demo_recap "<문장>"`으로 카드에 넣어 찍었다. 손으로 쓴 요약 문장은 금지. 캡처는 1320x2868 전체 화면을 `sips -c 2400 1320 --cropOffset 170 0`으로 잘라 넣는다.
 
 ## Pro 테스트
 

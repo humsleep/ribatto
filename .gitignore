@@ -31,3 +31,6 @@ ios/Tools/rfdetr/export/
 
 # 에이전트 작업용 git worktree
 .claude/worktrees/
+
+# asc CLI 아카이브·업로드 산출물
+ios/.asc/

@@ -173,8 +173,11 @@ struct SessionDetailView: View {
                     }
                     // Right under the hero: the one primary on this screen.
                     reelCTA(session, ranked: ranked, busy: busy)
-                    summaryLine(session)
-                    RecapCard(session: session, lang: lang, text: $recap)
+                    // Spacing 0 so an empty recap adds no gap; the card pads itself.
+                    VStack(alignment: .leading, spacing: 0) {
+                        summaryLine(session)
+                        RecapCard(session: session, lang: lang, text: $recap)
+                    }
                     clipHeader(clips)
                     clipGrid(clips)
                 } else if gap != nil {
@@ -2035,8 +2038,10 @@ private struct RecapCard: View {
     let lang: String
     @Binding var text: String?
 
+    // A real container, not Group: modifiers on an empty Group reach no view, so
+    // .task never ran and the card never appeared. The parent stacks it at spacing 0.
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let text {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(L.s("recap_title", lang), systemImage: "sparkles")
@@ -2053,9 +2058,15 @@ private struct RecapCard: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
                 .accessibilityElement(children: .combine)
                 .transition(.opacity)
+                .padding(.top, 14)
             }
         }
         .task(id: key) {
+            #if DEBUG
+            // Store capture only: the simulator has no on-device model, so a sentence the
+            // same model wrote on the Mac for this match is passed in with -rc_demo_recap.
+            if let demo = UserDefaults.standard.string(forKey: "rc_demo_recap") { text = demo; return }
+            #endif
             let t = await MatchRecap.write(session, lang: lang)
             // A cancelled run belongs to old rallies or another language.
             guard !Task.isCancelled else { return }
