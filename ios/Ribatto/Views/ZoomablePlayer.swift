@@ -279,27 +279,53 @@ struct ZoomableVideo: View {
 
 /// Draws `PoseTrack` lines over the picture, following the player's clock
 /// every display frame (the 0.1 s time observer is too coarse for a swing).
+/// The body is white; the racket arm (Settings' hand) and the dotted path
+/// its wrist just travelled are in the accent, so the swing reads at a glance.
 struct PoseOverlay: View {
     let player: AVPlayer
     let frames: [PoseTrack.Frame]
+    @AppStorage(PoseTrack.leftHandedKey) private var leftHanded = false
 
     var body: some View {
         // The lines change at 15 fps; 30 is plenty and keeps ProMotion from idling at 120.
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
             Canvas { ctx, size in
+                let now = player.currentTime().seconds
                 guard let item = player.currentItem,
-                      let frame = PoseTrack.frame(at: player.currentTime().seconds, in: frames) else { return }
+                      let frame = PoseTrack.frame(at: now, in: frames) else { return }
                 // Where the aspect-fit picture sits inside the view.
                 let video = item.presentationSize
                 guard video.width > 0, video.height > 0 else { return }
                 let rect = AVMakeRect(aspectRatio: video, insideRect: CGRect(origin: .zero, size: size))
+                func pt(_ p: CGPoint) -> CGPoint {
+                    CGPoint(x: rect.minX + p.x * rect.width, y: rect.minY + p.y * rect.height)
+                }
+                let width = max(2, rect.height / 200)
                 var path = Path()
                 for (a, b) in frame.bones {
-                    path.move(to: CGPoint(x: rect.minX + a.x * rect.width, y: rect.minY + a.y * rect.height))
-                    path.addLine(to: CGPoint(x: rect.minX + b.x * rect.width, y: rect.minY + b.y * rect.height))
+                    path.move(to: pt(a))
+                    path.addLine(to: pt(b))
                 }
-                ctx.stroke(path, with: .color(Theme.accent),
-                           style: StrokeStyle(lineWidth: max(2, rect.height / 200), lineCap: .round))
+                ctx.stroke(path, with: .color(.white.opacity(0.85)),
+                           style: StrokeStyle(lineWidth: width, lineCap: .round))
+                let side: PoseTrack.Side = leftHanded ? .left : .right
+                var trail = Path()
+                for run in PoseTrack.trail(at: frame.time, in: frames, side: side) where run.count > 1 {
+                    trail.addLines(run.map(pt))
+                }
+                // Zero-length dashes with round caps draw as dots.
+                ctx.stroke(trail, with: .color(Theme.accent),
+                           style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round,
+                                              dash: [0, width * 2.5]))
+                var arm = Path()
+                let joints = PoseTrack.arm(side).map { frame.joints[$0] }
+                for (a, b) in zip(joints, joints.dropFirst()) {
+                    guard let a, let b else { continue }
+                    arm.move(to: pt(a))
+                    arm.addLine(to: pt(b))
+                }
+                ctx.stroke(arm, with: .color(Theme.accent),
+                           style: StrokeStyle(lineWidth: width * 1.6, lineCap: .round))
             }
         }
         .allowsHitTesting(false)

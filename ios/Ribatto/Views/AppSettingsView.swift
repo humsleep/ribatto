@@ -10,6 +10,7 @@ struct AppSettingsView: View {
     @EnvironmentObject var store: SessionStore
     @AppStorage(PlayReminder.enabledKey) private var reminder = false
     @AppStorage("rc_lang") private var lang = "en"
+    @AppStorage(PoseTrack.leftHandedKey) private var leftHanded = false
     @Environment(\.dismiss) private var dismiss
     @State private var showPrivacy = false
     @State private var showLicenses = false
@@ -34,6 +35,14 @@ struct AppSettingsView: View {
                         }
                         .accessibilityAddTraits(lang == l.code ? .isSelected : [])
                     }
+                }
+                Section {
+                    Picker(L.s("hand", lang), selection: $leftHanded) {
+                        Text(L.s("hand_right", lang)).tag(false)
+                        Text(L.s("hand_left", lang)).tag(true)
+                    }
+                } footer: {
+                    Text(L.s("hand_footer", lang))
                 }
                 Section {
                     Toggle(L.s("reminder_toggle", lang), isOn: $reminder)

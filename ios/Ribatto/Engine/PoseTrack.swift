@@ -15,7 +15,21 @@ enum PoseTrack {
     struct Frame {
         let time: Double
         let bones: [(CGPoint, CGPoint)]
+        /// The same body's joints, for the hitting arm and its wrist trail.
+        var joints: [VNHumanBodyPoseObservation.JointName: CGPoint] = [:]
     }
+
+    enum Side { case left, right }
+
+    /// The user's racket hand, from Settings. Not guessed from the video:
+    /// on the test match the off hand's wrist travelled further in 2 of 14
+    /// clips (it reaches out in the unit turn; the racket wrist blurs).
+    static let leftHandedKey = "rc_left_handed"
+
+    /// Neighbouring samples closer than this (in sample steps) are one
+    /// continuous stretch: the decoder may land each sample up to half a step
+    /// off, so a 24/25 fps source can space neighbours almost two steps apart.
+    private static let joinSteps = 2.1
 
     private static let bones: [(VNHumanBodyPoseObservation.JointName, VNHumanBodyPoseObservation.JointName)] = [
         (.neck, .nose),
@@ -50,8 +64,8 @@ enum PoseTrack {
             guard let (image, actual) = try? await gen.image(at: requested) else { continue }
             // Decoded frames and Vision buffers pile up without a pool: fine
             // on a Mac, fatal on a phone for a long rally (CLAUDE.md).
-            let bones = autoreleasepool { near(in: image) }
-            if let bones { frames.append(Frame(time: actual.seconds, bones: bones)) }
+            let body = autoreleasepool { near(in: image) }
+            if let body { frames.append(Frame(time: actual.seconds, bones: body.bones, joints: body.joints)) }
             if i % 10 == 9 { await progress(Double(i + 1) / Double(count)) }
         }
         return frames
@@ -59,7 +73,8 @@ enum PoseTrack {
 
     /// The tallest confidently seen body, if it is big enough to be the near
     /// player (more than an eighth of the picture's height).
-    static func near(in image: CGImage) -> [(CGPoint, CGPoint)]? {
+    static func near(in image: CGImage) -> (bones: [(CGPoint, CGPoint)],
+                                            joints: [VNHumanBodyPoseObservation.JointName: CGPoint])? {
         let request = VNDetectHumanBodyPoseRequest()
         try? VNImageRequestHandler(cgImage: image).perform([request])
         var best: (height: CGFloat, points: [VNHumanBodyPoseObservation.JointName: VNRecognizedPoint])?
@@ -77,7 +92,28 @@ enum PoseTrack {
             guard let p = best.points[a], let q = best.points[b] else { return nil }
             return (flip(p), flip(q))
         }
-        return lines.isEmpty ? nil : lines
+        return lines.isEmpty ? nil : (lines, best.points.mapValues(flip))
+    }
+
+    /// Shoulder, elbow, wrist of one side.
+    static func arm(_ side: Side) -> [VNHumanBodyPoseObservation.JointName] {
+        side == .left ? [.leftShoulder, .leftElbow, .leftWrist] : [.rightShoulder, .rightElbow, .rightWrist]
+    }
+
+    /// Where `side`'s wrist was over the last `span` seconds up to the sample
+    /// at `time` (pass the drawn frame's own time so the trail ends at its wrist),
+    /// split wherever the player was lost so no line jumps across a gap.
+    static func trail(at time: Double, in frames: [Frame], side: Side,
+                      span: Double = 0.5, fps: Double = 15) -> [[CGPoint]] {
+        let wrist = arm(side)[2]
+        var runs: [[CGPoint]] = []
+        var last: Double?
+        for f in frames where f.time > time - span && f.time <= time {
+            guard let p = f.joints[wrist] else { last = nil; continue }
+            if let l = last, f.time - l <= joinSteps / fps { runs[runs.count - 1].append(p) } else { runs.append([p]) }
+            last = f.time
+        }
+        return runs
     }
 
     /// The sampled frame to show at `time`, if one is close enough.
@@ -102,6 +138,12 @@ enum PoseTrack {
         assert(frame(at: 0.98, in: f)?.time == 1)
         assert(frame(at: 2, in: f) == nil)
         assert(frame(at: 0, in: []) == nil)
+        // A gap of three samples splits the trail.
+        let swing = [0.0, 1, 2, 5].map { i in
+            Frame(time: i / 15, bones: [], joints: [.rightWrist: CGPoint(x: i * 0.1, y: 0.5),
+                                                   .leftWrist: CGPoint(x: 0.5, y: 0.5 + i * 0.001)])
+        }
+        assert(trail(at: 5.0 / 15, in: swing, side: .right).map(\.count) == [3, 1])
     }
     #endif
 }
